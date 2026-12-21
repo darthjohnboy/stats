@@ -1,0 +1,165 @@
+-- _template.lua.example — copy this file to <yourname>.lua to make a
+-- skin (e.g. bruno.lua), edit the values, then run //stats skin
+-- <yourname> to preview it instantly — the file is re-read from disk
+-- every time you switch, so no //lua r stats is needed to see an edit.
+-- Files starting with '_' are ignored by the loader, so this template
+-- itself never loads. Any field you leave out falls back to the
+-- 'default' skin's value. This file is a valid skin as-is: copy it to
+-- template.lua and //stats skin template to see it.
+return {
+    -- Display name shown in //stats skins and the load message.
+    -- Defaults to the file name if omitted.
+    name = 'template',
+
+    -- Font name (any font Windower knows, e.g. 'Consolas', 'Arial',
+    -- 'Times New Roman'). Default: 'Consolas'. For a retro 8-bit look,
+    -- install a pixel font (e.g. the free "Press Start 2P" from Google
+    -- Fonts) and set font = 'Press Start 2P' — see the shipped ff1 skin.
+    font = 'Consolas',
+
+    -- Header + stat labels are bold at this size; values are this size.
+    -- Keep the header a couple of points bigger than the values.
+    -- Defaults: 14 / 12.
+    hdr_size = 14,
+    val_size = 12,
+
+    -- Padding (pixels) between the background edge and the text.
+    -- Default: 5.
+    pad = 5,
+
+    -- Grid: columns per row, and the character width of one cell.
+    -- 4 columns x 12 wide is the default; wider cells fit longer labels.
+    cols = 4,
+    cell_w = 12,
+
+    -- Layout: 'grid' (one flat grid, the default) or 'sections'
+    -- (window look: title + divider, each tier of stats in its own
+    -- labeled section). Omit it for the flat grid.
+    layout = 'grid',
+
+    -- Background color (0-255 per channel) and opacity (0 = invisible,
+    -- 255 = solid). Dark panels read best over the game world.
+    -- Default: black at alpha 170.
+    bg = { r = 0, g = 0, b = 0, alpha = 170 },
+
+    -- Window border: a real frame around the panel. border_size is the
+    -- thickness in pixels (0 = no border, the default). border_color is
+    -- the frame color, {r, g, b} or {r = .., g = .., b = ..}.
+    -- Default: no border. Try border_size = 2 with a pale color.
+    border_color = nil,
+    border_size = 0,
+
+    -- Rounded corners: 0 = square corners (the default). Any positive
+    -- value = rounded corners, drawn from the shipped rounded assets —
+    -- the rendered radius is about 10px at a typical panel size and
+    -- scales slightly with the panel, since the assets are stretched to
+    -- fit. If you use a background picture with rounded corners, the
+    -- picture itself should be a rounded PNG with transparent corners,
+    -- or its square corners will stick out past the rounded frame.
+    -- Default: 0.
+    corner_radius = 0,
+
+    -- Text alignment for the title, section headers, and free-text
+    -- lines: 'left' (the classic behavior — title and headers keep
+    -- their centered padding, free text is left-aligned), 'center'
+    -- (true pixel centering), or 'right'. Grid cells are always
+    -- centered within their columns, in every mode. Default: 'left'.
+    text_align = 'left',
+
+    -- Center the whole grid block under the title/headers instead of
+    -- anchoring the first column at the left padding. The shipped
+    -- window skins (xiv, ffxi, ff1) set this; the default skin keeps
+    -- its left-anchored grid. Default: false.
+    center_grid = false,
+
+    -- Background picture: path relative to the addon folder, e.g.
+    -- 'skins/backgrounds/ffxi.png'. Stretched to fill the panel. A
+    -- missing file falls back to the solid bg color with a warning.
+    -- Omit it for the solid color. Default: none.
+    background_image = nil,
+
+    -- How opaque the background picture is: 0-255, or a 0-1 fraction.
+    -- Omit it to use the bg alpha. Default: bg.alpha.
+    image_alpha = nil,
+
+    -- Window title: the text on the title line. Omit it (nil) for your
+    -- character name + job, as always. Set a string to rename the
+    -- window, e.g. title = 'Stats'. Default: nil.
+    title = nil,
+
+    -- Title color / font / size. Omit each one to use the header color
+    -- (palette.header), the base font, and hdr_size. Defaults: nil.
+    title_color = nil,
+    title_font = nil,
+    title_size = nil,
+
+    -- Show the title line at all. Default: true.
+    show_title = true,
+
+    -- Section-header color / font / size (sections layout). Omit each
+    -- one to use the header color, the base font, and hdr_size.
+    -- Defaults: nil. (In the flat grid layout only the pet section has
+    -- a header line, and it keeps its amber pet color.)
+    section_header_color = nil,
+    section_header_font = nil,
+    section_header_size = nil,
+
+    -- Section-header format: 'dashes' ("-- Name --"), 'brackets'
+    -- ("[ Name ]"), 'plain' ("Name"), 'line' ("=== Name ===").
+    -- Anything else falls back to 'dashes'. Default: 'dashes'.
+    section_header_style = 'dashes',
+
+    -- Show the section-header lines at all. Default: true.
+    show_section_headers = true,
+
+    -- Base label / value colors, {r, g, b} or {r = .., g = .., b = ..}.
+    -- These are the defaults a cell falls back to; the palette still
+    -- drives the per-type colors (DA/TA/haste/etc.) as it does now.
+    -- Omit them for palette.white. Defaults: nil.
+    label_color = nil,
+    value_color = nil,
+
+    -- Values in a different font from the headers. Omit it to use the
+    -- base font. Default: nil.
+    value_font = nil,
+
+    -- Extra vertical space between lines, in pixels. Default: 0.
+    line_spacing = 0,
+
+    -- Blank lines between sections (sections layout only).
+    -- Default: 0.
+    section_spacing = 0,
+
+    -- Sections to hide entirely, matched by display name
+    -- (case-insensitive; 'pet' matches the pet section). Unknown names
+    -- are ignored. Default: none. Example: { 'Elements', 'Resistances' }.
+    hidden_sections = nil,
+
+    -- Section display order: sections listed here render first, in this
+    -- order; anything not listed renders after them in the normal order.
+    -- Matched by display name (case-insensitive; 'pet' matches the pet
+    -- section). Unknown names are ignored. Default: nil (normal order).
+    -- Example: { 'Haste', 'Melee', 'Multi-Attack' }.
+    section_order = nil,
+
+    -- Text outline (helps readability over a picture background).
+    -- stroke_color is {r, g, b}; stroke_width is pixels (0 = no
+    -- outline, the default). Example: black outline, 1px.
+    stroke_color = nil,
+    stroke_width = 0,
+
+    -- Palette: {r, g, b} per color, 0-255. Where each is used:
+    palette = {
+        white  = {255, 255, 255}, -- default value color / reset
+        dim    = {120, 120, 120}, -- zero values
+        blue   = {120, 180, 255}, -- Accuracy / Attack / Evasion / Defense
+        amber  = {255, 210, 120}, -- multi-attack / crit / TP economy, pet
+        red    = {255, 100, 100}, -- haste
+        green  = {120, 255, 120}, -- TP per hit / Dual Wield, negative DT
+        cyan   = {120, 255, 255}, -- caster stats, capped haste
+        purple = {205, 160, 255}, -- damage taken / defenses
+        orange = {255, 180, 120}, -- elemental affinity / resistances
+        rose   = {255, 160, 190}, -- primary stats (STR/DEX/...)
+        header = {150, 200, 255}, -- player-name header line
+    },
+}

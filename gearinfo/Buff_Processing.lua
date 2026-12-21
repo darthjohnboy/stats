@@ -1,0 +1,510 @@
+buff_info = {h_spikes = false }
+
+function check_buffs()
+	
+	-- check party members for pet (luopan) and if they have a geo bubble cast recently as they dont appear instantly
+	for k, v in pairs(member_table) do
+		if v.pet and v.pet.incoming then
+			if v.mob.pet_index and v.geo and v.geo.id then
+				--notice('pet found: '..v.mob.pet_index)
+				member_table[k].pet['pet index'] = v.mob.pet_index
+				member_table[k].pet.incoming = false
+			end
+		elseif v.pet and v.pet.incoming == false then
+			if not v.mob.pet_index and v.geo and v.geo.id and v.pet['pet index'] then
+				--notice('pet lost: '..v.name..' '..member_table[k].pet['pet index'])
+				member_table[k].pet['pet index'] = nil
+				member_table[k].geo = {}
+			end
+		end
+	end
+	
+	local duplicate_id = {}
+	local Ionis_zones = S{256,257,258,259,260,261,262,263,264,265,266,267,268,269,270,271,272,273,274,275,276,277,281,282,283,284,285,}
+	local marches = {417, 419, 420}
+	marches[417] = 126
+	marches[419] = 107
+	marches[420] = 163
+	local total_haste = 0
+	local song_found = false
+	local song_found2 = false
+	
+	for index, buff in pairs(_ExtraData.player.buff_details) do
+		--print(buff.name, buff['full_name'] or '')
+		local this_buff = _ExtraData.player.buff_details[index]
+		if buff.id == 1 then -- weakness
+			this_buff['ma_haste'] = -1024
+		end
+		if buff.id == 13 then -- slow or slow2
+			this_buff['ma_haste'] = -300
+		end
+		if buff.id == 565 then -- indi-slow or geo-slow
+			this_buff['ma_haste'] = -204
+		end
+		if buff.id == 194 then -- elegy
+			this_buff['ma_haste'] = -512
+		end
+		-- ── OmniWatch patch ──────────────────────────────
+		-- Myoshu: Ichi (ninjutsu) grants the caster Subtle Blow +10.
+		-- Nothing else in this chain writes Subtle Blow, so without this
+		-- the S.Blow cell showed gear + traits + gifts only and never
+		-- moved when the spell went up.
+		--
+		-- Matched on the STATUS NAME rather than a buff id: the effect is
+		-- reported as "Subtle Blow" or "Subtle Blow Plus" depending on the
+		-- resources version, and a prefix match covers both without
+		-- hardcoding an id. Note this catches ONLY the status of that
+		-- name: Auspice and Conspirator also grant Subtle Blow but carry
+		-- their own status names, so they'd each need their own branch.
+		--
+		-- The +10 is subject to the same 50 Subtle Blow cap as gear and
+		-- traits, which is why the panel still flags a total over 50.
+		if buff.name then
+			local _ow_bn = tostring(buff.name):lower()
+			if _ow_bn:sub(1, 11) == 'subtle blow' then
+				this_buff['Subtle Blow'] = 10
+			end
+		end
+		if buff.id == 58 then -- Aggressor
+			this_buff['Accuracy'] = 25
+			this_buff['Evasion'] = -25
+			-- needs to be on activation in the action packet
+			-- if player.main_job:lower() == 'war' then
+				-- this_buff['Ranged Accuracy'] = player['merits']['aggressive_aim'] * 4
+				-- local body_list = L{10670,26800,26801,23130,23465}
+				-- if body_list:contains (player.equipment['body'].id) then
+					-- if player.equipment['body']["augments"][3] == "Enhances \"Aggressive Aim\" effect" then
+						-- this_buff['AGI'] = player['merits']['aggressive_aim'] * 3
+						-- this_buff['Evasion'] = -15
+					-- end
+				-- end
+			-- end
+		end
+		if buff.id == 419 then -- composure
+			this_buff['Accuracy'] = math.floor(((24 * player.main_job_level) + 74) / 49 ) + player.job_points['rdm']['composure_effect']
+		end
+		if buff.id == 512 and Ionis_zones:contains(windower.ffxi.get_info().zone) then -- ionis
+			this_buff['g_haste'] = 30
+			this_buff['Accuracy'] = 20
+			this_buff['Ranged Accuracy'] = 20
+		end
+		if buff.id == 64 then -- last resort
+			-- Desperate Blows merits are nil (not 0) when unspent, and
+			-- `nil * 2` errors — which aborts this whole buff pass
+			-- (check_buffs runs inside pcall) so the JA haste never lands.
+			-- Guard it the same way stats.lua guards its merit reads.
+			local db = (player.merits and player.merits.desperate_blows) or 0
+			local main = player.main_job and player.main_job:upper() or ''
+			if main == 'DRK' and player.main_job_level == 99 then
+				this_buff['ja_haste'] = math.ceil(((db * 2) + 15)/100*1024)
+			elseif main == 'DRK' and player.main_job_level < 99 and player.main_job_level > 75 then
+				this_buff['ja_haste'] = math.ceil(((db * 2) + 5)/100*1024)
+			elseif main == 'DRK' and player.main_job_level < 75 then
+				this_buff['ja_haste'] = 52
+			elseif player.sub_job and player.sub_job:upper() == 'DRK' then
+				this_buff['ja_haste'] = 52
+			end
+		elseif buff.id == 353 then -- Hasso
+			-- OmniWatch patch: an empty slot has no name, and :lower() on
+			-- nil stopped the whole buff pass (every buff after Hasso lost
+			-- its stats) whenever hands, legs or feet were bare.
+			local function _slot_en(slot)
+				local it = player.equipment and player.equipment[slot]
+				return (it and it.en and it.en:lower()) or ''
+			end
+			this_buff['ja_haste'] = 103
+			this_buff['Accuracy'] = 10
+			if player.main_job:upper() == 'SAM' then
+				local str = math.floor(player.main_job_level / 7)
+				if str > 14 then str =14 end
+				this_buff['STR'] = str
+			end
+			if player.sub_job and player.sub_job:upper() == 'SAM' then
+				local str = math.floor(player.sub_job_level / 7)
+				if str > 14 then str =14 end
+				this_buff['STR'] = str
+			end
+			if _slot_en('hands') == "wakido kote" then	
+				this_buff['ja_haste'] = this_buff['ja_haste'] + 10
+			elseif _slot_en('hands') == "wakido kote +1" then	
+				this_buff['ja_haste'] = this_buff['ja_haste'] + 20
+			elseif _slot_en('hands') == "wakido kote +2" then	
+				this_buff['ja_haste'] = this_buff['ja_haste'] + 30
+			elseif _slot_en('hands') == "wakido kote +3" then	
+				this_buff['ja_haste'] = this_buff['ja_haste'] + 40
+			elseif _slot_en('hands') == "wakido kote +4" then	
+				this_buff['ja_haste'] = this_buff['ja_haste'] + 40
+			end
+			if _slot_en('legs') == "unkai haidate +1" then	
+				this_buff['ja_haste'] = this_buff['ja_haste'] + 15
+			elseif _slot_en('legs') == "unkai haidate +2" then	
+				this_buff['ja_haste'] = this_buff['ja_haste'] + 25
+			elseif _slot_en('legs') == "kasuga haidate" then	
+				this_buff['ja_haste'] = this_buff['ja_haste'] + 25
+			elseif _slot_en('legs') == "kasuga haidate +1" then	
+				this_buff['ja_haste'] = this_buff['ja_haste'] + 30
+			elseif _slot_en('legs') == "kasuga haidate +2" then	
+				this_buff['ja_haste'] = this_buff['ja_haste'] + 30
+			elseif _slot_en('legs') == "kasuga haidate +3" then	
+				this_buff['ja_haste'] = this_buff['ja_haste'] + 30
+			end
+			if _slot_en('feet') == "wakido sune. +2" then	
+				this_buff['ja_haste'] = this_buff['ja_haste'] + 10
+			elseif _slot_en('feet') == "wakido sune. +3" then	
+				this_buff['ja_haste'] = this_buff['ja_haste'] + 20
+			elseif _slot_en('feet') == "wakido sune. +4" then	
+				this_buff['ja_haste'] = this_buff['ja_haste'] + 20
+			end
+		elseif buff.id == 604 then -- mighty guard
+			this_buff['ma_haste'] = 150
+		elseif buff.id == 228 then -- Embrava max 266 @ 500 Enhancing magic skill
+			this_buff['ma_haste'] = 260
+		elseif buff.id == 33 then -- haste 
+			if buff.full_name == "Haste II" then
+				this_buff['ma_haste'] = 307
+			elseif buff.full_name == "Erratic Flutter" then
+				this_buff['ma_haste'] = 307
+			elseif buff.full_name == "Hastega II" then
+				this_buff['ma_haste'] = 307
+			elseif buff.full_name == 'Refueling' then
+				this_buff['ma_haste'] = 102
+			elseif (buff.duration or 0) > 200 then
+				-- Fallback: the buff was never matched to a cast (already
+				-- active when the addon loaded, or the caster is outside
+				-- the tracked party), so full_name is just "Haste".
+				-- Koru-Moru's Haste II runs ~270s total, so its
+				-- remaining duration only clears 240s for ~30s after
+				-- casting; 200s gives a ~70s catch window. Haste I
+				-- from a trust is 180s, so 200s still separates the
+				-- two. (Note: Sylvie casts Haste I, not Haste II, so a
+				-- "Haste (Sylvie)" buff reading 14.6% is correct.)
+				-- A max-gear player Haste I can exceed 200s and would
+				-- misread as Haste II, but that is rare in practice.
+				-- Write it back onto the entry so the identification
+				-- sticks even as the remaining duration ticks down
+				-- below the threshold.
+				this_buff['ma_haste'] = 307
+				buff.full_name = 'Haste II'
+			else
+				this_buff['ma_haste'] = 150
+			end
+		elseif buff.id == 227 then -- ninja spell
+			this_buff['Store TP'] = 10
+		end
+		
+		local trust_names = L{"Cornelia", 'Kupofried', 'Brygid', 'KuyinHathdenna', 'Moogle', 'Sakura', 'StarSibyl'}
+		
+		for member_name, v in pairs(member_table) do
+			-- OmniWatch patch: a member out of the zone has no mob entry.
+			if not (v.mob and v.mob.distance) then
+				-- nothing to measure; skip this member
+			elseif trust_names:contains(member_name) and v.mob.distance:sqrt() < 12.5 then
+				if v.indi and v.indi.id and v.indi.id and v.indi.id == 817 and Geo_Spells[v.indi.id].buff.id == buff.id and duplicate_id and not table.containskey(duplicate_id, v.indi.id) then -- cornelia
+					this_buff['ma_haste'] = 204
+					this_buff['Accuracy'] = 30
+					this_buff['Ranged Accuracy'] = 30
+					duplicate_id[v.indi.id] = true
+					break
+				elseif v.indi and v.indi.id and v.indi.id == 818  and Geo_Spells[v.indi.id].buff.id == buff.id and duplicate_id and not table.containskey(duplicate_id, v.indi.id) then-- kupofried
+					this_buff['Experience Bonus'] = 10
+					duplicate_id[v.indi.id] = true
+					break
+				elseif v.indi and v.indi.id and v.indi.id ==  819  and Geo_Spells[v.indi.id].buff.id == buff.id and duplicate_id and not table.containskey(duplicate_id, v.indi.id) then -- Brygid
+					this_buff['DEF'] = 99
+					this_buff["Magic Def. Bonus"] = 5
+					duplicate_id[v.indi.id] = true
+					break
+				elseif v.indi and v.indi.id and v.indi.id == 820  and Geo_Spells[v.indi.id].buff.id == buff.id and duplicate_id and not table.containskey(duplicate_id, v.indi.id) then --Kuyin Hathdenna
+					this_buff['Accuracy'] = 25
+					this_buff['Ranged Accuracy'] = 25
+					duplicate_id[v.indi.id] = true
+					break
+				elseif v.indi and v.indi.id and v.indi.id == 821  and Geo_Spells[v.indi.id].buff.id == buff.id and duplicate_id and not table.containskey(duplicate_id, v.indi.id) then -- Moogle
+					this_buff['Refresh'] = 3
+					duplicate_id[v.indi.id] = true
+					break
+				elseif v.indi and v.indi.id and v.indi.id == 822  and Geo_Spells[v.indi.id].buff.id == buff.id and duplicate_id and not table.containskey(duplicate_id, v.indi.id) then -- Sakura
+					this_buff['Regen'] = 6
+					duplicate_id[v.indi.id] = true
+					break
+				elseif v.indi and v.indi.id and v.indi.id == 823  and Geo_Spells[v.indi.id].buff.id == buff.id and duplicate_id and not table.containskey(duplicate_id, v.indi.id) then -- Star Sibyl
+					this_buff["Magic Atk. Bonus"] = 19
+					duplicate_id[v.indi.id] = true
+					break
+				end
+			elseif v.mob.distance:sqrt() < 6.5 and v.indi and v.indi.id  and Geo_Spells[v.indi.id].buff.id == buff.id and duplicate_id and not table.containskey(duplicate_id, v.indi.id) then 
+				local boost = 0
+				-- check if caster is recipient to add gemancy + bonus, else its an entrust and no boost is applied
+				if table.containskey(settings.Geos, member_name:lower()) and v.indi.caster == member_name then
+					if settings.Geos[member_name:lower()] then 
+						boost = settings.Geos[member_name:lower()]
+					else 
+						boost = manual_GEO_bonus
+					end
+					boost = boost * Geo_Spells[v.indi.id]['Geomancy x']
+				end
+				if v.indi.caster == 'Sylvie(UC)' then
+					if Geo_Spells[v.indi.id].en == "Indi-Fury" then 
+						this_buff["Attack"] = 384
+					elseif Geo_Spells[v.indi.id].en == "Indi-Precision" then 
+						this_buff['Accuracy'] = 56
+						this_buff['Ranged Accuracy'] = 56
+					elseif Geo_Spells[v.indi.id].en == "Indi-Haste" then this_buff['ma_haste'] = 294
+					elseif Geo_Spells[v.indi.id].en == "Indi-Refresh" then this_buff['Refresh'] = 5
+					elseif Geo_Spells[v.indi.id].en == "Indi-Regen" then this_buff['Regen'] = 30
+					elseif Geo_Spells[v.indi.id].en == "Indi-Acumen" then this_buff["Magic Atk. Bonus"] = 41
+					elseif Geo_Spells[v.indi.id].en == "Indi-Focus" then this_buff["Magic Accuracy"] = 55
+					end
+				else
+					for i=1, 3 do
+						if Geo_Spells[v.indi.id].effect[i] then
+							this_buff[Geo_Spells[v.indi.id].effect[i]] = math.floor((Geo_Spells[v.indi.id]["900 skill"] + boost) * (v.indi.boost or 1)) -- and multiply by bolster
+							duplicate_id[v.indi.id] = true
+						end
+					end
+				end
+			end
+			if v.geo and v.geo.id and v.mob and v.mob.pet_index and windower.ffxi.get_mob_by_index(v.mob.pet_index).distance:sqrt() < 6 and Geo_Spells[v.geo.id].buff.id == buff.id then
+				local boost = 0
+				if table.containskey(settings.Geos, member_name:lower()) then
+					if settings.Geos[member_name:lower()] then 
+						boost = settings.Geos[member_name:lower()]
+					else 
+						boost = manual_GEO_bonus
+					end
+					boost = boost * Geo_Spells[v.geo.id]['Geomancy x']
+				end
+				for i=1, 2 do
+					if Geo_Spells[v.geo.id].effect[i] then
+						this_buff[Geo_Spells[v.geo.id].effect[i]] = math.floor((Geo_Spells[v.geo.id]["900 skill"] + boost) * (v.geo.boost or 1)) -- and multiply by bolster / EA/ BoG
+					end
+				end
+				break
+			end
+		end
+		
+		-- Cor Rolls
+		for Job_abil_id, Roll_info in pairs(Cor_Rolls) do
+			if buff['full_name'] and  Roll_info.en == buff['full_name']  then
+				for i = 1, 2 do
+					if this_buff.value and this_buff.value[i] then
+						if Roll_info.en == "Companion's Roll" and i == 1 then
+							this_buff["Pet: Regen"] = tonumber(this_buff.value[i])
+						elseif Roll_info.en == "Companion's Roll" and i == 2 then
+							this_buff["Pet: Regain"] = tonumber(this_buff.value[i])
+						elseif Roll_info.en == "Hunter's Roll" and i == 1 then
+							this_buff["Accuracy"] = tonumber(this_buff.value[i])
+							this_buff["Ranged Accuracy"] = tonumber(this_buff.value[i])
+						elseif Roll_info.en == "Chaos Roll" and i == 1 then
+							this_buff["Attack perc"] = tonumber(this_buff.value[i])
+						else
+							this_buff[this_buff.effect] = tonumber(this_buff.value[i])
+						end
+					end
+				end
+			end
+		end
+			
+		-- Bard Songs
+		local temp = {}
+		for Song_id, Song_table in pairs(Bard_Songs) do
+			if buff['full_name'] and Song_table.en == buff['full_name']  then
+				--if Song_table.en == buff['full_name'] then
+					local potency = 0
+					local All_songs = 0
+					local bonus = 0
+					local effects = ''
+					local msg = ''
+					local Minne = 0
+					local	Minuet = 0
+					local	Madrigal = 0
+					local Empy_bonus = 0
+					
+					if table.containskey(settings.Bards, buff.Caster) then
+						All_songs = settings.Bards[buff.Caster]['song_bonus']['all_songs']
+					else
+						All_songs = manual_bard_duration_bonus
+					end
+
+					if table.containskey(buff, 'Marcato') and buff.Marcato == true then 
+						potency = 0.5
+						msg = msg .. ' Marcato'
+					end
+					if table.containskey(buff, 'SV') and buff.SV == true then 
+						potency = 1
+						msg = msg .. ' SV'
+					end
+					if buff.full_name == "Honor March" then
+						local int = 0
+						 if settings.Bards[buff.Caster] and settings.Bards[buff.Caster]['gjallarhorn'] then 
+							int =  4 
+						else 
+							int =  0 
+						end 
+						if settings.Bards[buff.Caster] then
+							All_songs = settings.Bards[buff.Caster]['song_bonus']['all_songs']  + settings.Bards[buff.Caster]['song_bonus'][buff.name:lower()] - int
+						end
+						bonus = {}
+						for i = 1, 4 do
+							if Song_table.effect[i] and Song_table["Bard Bonus"][All_songs][i] then
+								temp[Song_table.effect[i]] = Song_table["Bard Bonus"][All_songs][i] + (Song_table["Bard Bonus"][All_songs][i] * potency )
+								bonus[i] = Song_table.effect[i] .. ' '.. string.format("%+d", Song_table["Bard Bonus"][All_songs][i] + (Song_table["Bard Bonus"][All_songs][i] * potency ) )
+							end
+						end
+						bonus = table.concat(bonus, ", ")
+						potency = potency + (All_songs / 10)+ 1
+						temp['potency'] = potency
+						temp['All_songs'] = All_songs
+					else
+						if settings.Bards[buff.Caster] then
+							All_songs = settings.Bards[buff.Caster]['song_bonus']['all_songs']  + settings.Bards[buff.Caster]['song_bonus'][buff.name:lower()]
+							if settings.Bards[buff.Caster]['merits'][buff.name:lower()] then
+								if settings.Bards[buff.Caster]['jp'][buff.name:lower()] then
+									temp[Song_table.effect[1]] = Song_table["Bard Bonus"][All_songs] + settings.Bards[buff.Caster]['merits'][buff.name:lower()] + settings.Bards[buff.Caster]['jp'][buff.name:lower()] + (Song_table["Bard Bonus"][All_songs] * potency )
+								else
+									temp[Song_table.effect[1]] = Song_table["Bard Bonus"][All_songs] + settings.Bards[buff.Caster]['merits'][buff.name:lower()] + (Song_table["Bard Bonus"][All_songs] * potency )
+								end
+							else
+								temp[Song_table.effect[1]] = Song_table["Bard Bonus"][All_songs] + (Song_table["Bard Bonus"][All_songs] * potency )
+							end
+							if settings.Bards[buff.Caster]['merits'][buff.name:lower()] then
+								if settings.Bards[buff.Caster]['jp'][buff.name:lower()] then
+									bonus = string.format("%+d", Song_table["Bard Bonus"][All_songs] + settings.Bards[buff.Caster]['merits'][buff.name:lower()] + settings.Bards[buff.Caster]['jp'][buff.name:lower()] + (Song_table["Bard Bonus"][All_songs] * potency ))
+								else
+									bonus = string.format("%+d", Song_table["Bard Bonus"][All_songs] + settings.Bards[buff.Caster]['merits'][buff.name:lower()] + (Song_table["Bard Bonus"][All_songs] * potency ))
+								end
+							else
+								bonus = string.format("%+d", Song_table["Bard Bonus"][All_songs] + (Song_table["Bard Bonus"][All_songs] * potency ))
+							end
+							potency = potency + (All_songs / 10)+ 1
+							temp['potency'] = potency
+							temp['All_songs'] = All_songs
+							effects = Song_table.effect[1]
+						else
+							temp[Song_table.effect[1]] = Song_table["Bard Bonus"][All_songs] + (Song_table["Bard Bonus"][All_songs] * potency )
+							bonus = string.format("%+d", Song_table["Bard Bonus"][All_songs] + (Song_table["Bard Bonus"][All_songs] * potency ))
+							potency = potency + (All_songs / 10)+ 1
+							temp['potency'] = potency
+							temp['All_songs'] = All_songs
+							effects = Song_table.effect[1]
+						end
+					end
+					if Song_table.element == 7 then
+						for i = 1, 7 do
+							if temp[ele_to_stat[Song_table.element].en[i]] and settings.Bards[buff.Caster] then
+								temp[ele_to_stat[Song_table.element].en[i]] = temp[ele_to_stat[Song_table.element].en[i]] + settings.Bards[buff.Caster]['emperean_armor_bonus']
+							else
+								temp[ele_to_stat[Song_table.element].en[i]] = 0
+							end
+						end
+					else
+						if temp[ele_to_stat[Song_table.element].en] and settings.Bards[buff.Caster] then
+							if settings.Bards[buff.Caster]['emperean_armor_bonus'] > 2 then
+								temp[ele_to_stat[Song_table.element].en] = temp[ele_to_stat[Song_table.element].en] + settings.Bards[buff.Caster]['emperean_armor_bonus'] -1
+							else 
+								temp[ele_to_stat[Song_table.element].en] = temp[ele_to_stat[Song_table.element].en] 
+							end
+						else
+							if settings.Bards[buff.Caster] then
+								if settings.Bards[buff.Caster]['emperean_armor_bonus'] > 2 then
+									temp[ele_to_stat[Song_table.element].en] = settings.Bards[buff.Caster]['emperean_armor_bonus'] -1
+								else
+									temp[ele_to_stat[Song_table.element].en] = 0
+								end
+							else
+								temp[ele_to_stat[Song_table.element].en] = 0
+							end
+						end
+					end
+					if not this_buff['reported'] then
+						notice('① ' .. buff.Caster:ucfirst() .. ' → "'..buff.full_name ..'": '.. effects .. ' '..bonus..', '..ele_to_stat[Song_table.element].en..'+'..temp[ele_to_stat[Song_table.element].en]..', Potency = ' .. potency .. ', Song bonus +' .. temp['All_songs']  .. msg)
+						this_buff['reported'] = true
+					end
+				break
+				--end
+			end
+		end
+		
+		-- Fallback: a March buff whose full_name is still the generic
+		-- "March" (sung before the addon loaded, or the caster was never
+		-- tracked) matched no song above, so it contributes nothing.
+		-- Default it to Victory March (163/1024). If two generic
+		-- marches are up, both read 163; the sum is capped at 448 by
+		-- magic haste anyway when Haste II is also up, and the
+		-- overcount without it is ~3.6%.
+		if buff.name == "March" and next(temp) == nil then
+			temp['ma_haste'] = 163
+		end
+		
+		for k,v in pairs(temp) do
+			this_buff[k] = v
+		end
+		
+	end
+	-- if check_it then
+		-- table.vprint(_ExtraData.player.buff_details)
+	-- end
+end
+
+function calculate_total_haste()
+	Buffs_inform = {['delay'] = 0,['DEF'] = 0,['HP'] = 0,['MP'] = 0,['STR'] = 0,['DEX'] = 0,['VIT'] = 0,['AGI'] = 0,['INT'] = 0,['MND'] = 0,['CHR'] = 0,
+								['Accuracy'] = 0,['Attack'] = 0, ['Attack perc'] = 0,
+								['Ranged Accuracy'] = 0, 
+								['Evasion'] = 0,
+								['Magic Accuracy'] = 0, ['Magic Atk. Bonus'] = 0,
+								['Magic Evasion'] = 0,['Magic Def. Bonus'] = 0,
+								['g_haste']=0,['ma_haste'] = 0,['ja_haste'] = 0,
+								['PDT'] = 0,['MDT'] = 0,['BDT'] = 0,['DT'] = 0,['MDT2'] = 0,['PDT2'] = 0,
+								['Store TP'] = 0,['Dual Wield'] = 0 ,['Fast Cast'] = 0 ,['Martial Arts'] = 0,['damage'] = 0,
+								["Double Attack"] = 0,["Tripple Attack"] = 0,['Quadruple Attack'] = 0,["Critical hit rate"] = 0,["Critical hit damage"] = 0,["Subtle Blow"] = 0,
+								-- ── OmniWatch patch ─────────────────────────
+								-- Paeon → Regen, Ballad → Refresh, Tactician's
+								-- Roll → Regain. Without these keys present in
+								-- the reset, the aggregator at the end of this
+								-- function silently drops their contributions
+								-- (`if Buffs_inform[index] then` is nil-falsy
+								-- on missing keys).
+								['Regen'] = 0, ['Refresh'] = 0, ['Regain'] = 0,
+								-- Courser's Roll → Snapshot. Without this key
+								-- the aggregator drops it silently.
+								['Snapshot'] = 0,
+								-- Elemental resistances (Carols I/II). Bar
+								-- spells write here too via OmniWatch's own
+								-- buff watcher (separate from the bard chain).
+								['Fire Resist']    = 0, ['Ice Resist']   = 0,
+								['Wind Resist']    = 0, ['Earth Resist'] = 0,
+								['Thunder Resist'] = 0, ['Water Resist'] = 0,
+								['Light Resist']   = 0, ['Dark Resist']  = 0,
+								}
+	
+	local DNC_main_in_party = false
+	
+	for k, v in pairs(member_table) do
+		if v['Main job'] == 'DNC' then DNC_main_in_party = true end
+	end
+	
+	if buff_info.h_spikes and windower.ffxi.get_player().status == 1 then
+		if dancer_main then
+			Buffs_inform.ja_haste = Buffs_inform.ja_haste + 101
+		elseif DNC_main_in_party then
+			Buffs_inform.ja_haste = Buffs_inform.ja_haste + 101
+		else
+			Buffs_inform.ja_haste = Buffs_inform.ja_haste + 51
+		end
+	else
+		Buffs_inform.ja_haste = 0
+		buff_info.h_spikes = false
+	end
+	
+--	local temp_buffs = table.copy(_ExtraData.player.buff_details)
+
+	for k, v in pairs(_ExtraData.player.buff_details) do
+		for index, value in pairs(v) do
+			if Buffs_inform[index] then
+				Buffs_inform[index] = Buffs_inform[index] + value
+			end
+		end
+	end
+	
+	return Buffs_inform
+end
