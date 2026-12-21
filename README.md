@@ -4,6 +4,8 @@ A lightweight, standalone Windower 4 addon: just the OmniWatch **stats panel**,
 as an in-game GearInfo-style text panel. No Python overlay, no UDP, no
 party/target/DPS/chat/marketplace — only your own stats, plus a pet section.
 
+![stats panel in game (GEO99/RDM55)](screenshot.png)
+
 ## What it shows
 
 A draggable panel (dark background) in a GearInfo-style grid, built from one
