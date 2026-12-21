@@ -1,5 +1,7 @@
 # stats
 
+> Your gearswap said trust me. Stats said prove it.
+
 A lightweight in-game **stats panel** showing only your own stats,
 plus a pet section.
 
