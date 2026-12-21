@@ -1,7 +1,7 @@
 # stats
 
-A lightweight, standalone Windower 4 addon: an in-game **stats panel**
-showing only your own stats, plus a pet section.
+A lightweight in-game **stats panel** showing only your own stats,
+plus a pet section.
 
 ![stats panel in game (GEO99/RDM55)](screenshot.png)
 
@@ -206,9 +206,9 @@ Movement speed is the max across items, not a sum.
 ## Limitations
 
 - **No pet-buff tracking from packets.** The engine's 0x076 handler
-  only tracks party members. stats shows pet buffs only if Windower
-  exposes them on the pet mob object (`pet.buffs`); if your Windower build
-  doesn't, the Buffs line is simply omitted. HP% and TP are reliable.
+  only tracks party members. stats shows pet buffs only if they're
+  exposed on the pet mob object (`pet.buffs`); otherwise the Buffs line
+  is simply omitted. HP% and TP are reliable.
 - **No march/roll/geo potency snooping.** Song/roll/geo potencies use
   GearInfo's static values, not per-cast packet snooping, so
   a March with unusual potency may read slightly off.
