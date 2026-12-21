@@ -44,7 +44,7 @@ function check_buffs()
 		if buff.id == 194 then -- elegy
 			this_buff['ma_haste'] = -512
 		end
-		-- ── OmniWatch patch ──────────────────────────────
+		-- ── stats patch ──────────────────────────────
 		-- Myoshu: Ichi (ninjutsu) grants the caster Subtle Blow +10.
 		-- Nothing else in this chain writes Subtle Blow, so without this
 		-- the S.Blow cell showed gear + traits + gifts only and never
@@ -105,7 +105,7 @@ function check_buffs()
 				this_buff['ja_haste'] = 52
 			end
 		elseif buff.id == 353 then -- Hasso
-			-- OmniWatch patch: an empty slot has no name, and :lower() on
+			-- stats patch: an empty slot has no name, and :lower() on
 			-- nil stopped the whole buff pass (every buff after Hasso lost
 			-- its stats) whenever hands, legs or feet were bare.
 			local function _slot_en(slot)
@@ -195,7 +195,7 @@ function check_buffs()
 		local trust_names = L{"Cornelia", 'Kupofried', 'Brygid', 'KuyinHathdenna', 'Moogle', 'Sakura', 'StarSibyl'}
 		
 		for member_name, v in pairs(member_table) do
-			-- OmniWatch patch: a member out of the zone has no mob entry.
+			-- stats patch: a member out of the zone has no mob entry.
 			if not (v.mob and v.mob.distance) then
 				-- nothing to measure; skip this member
 			elseif trust_names:contains(member_name) and v.mob.distance:sqrt() < 12.5 then
@@ -457,7 +457,7 @@ function calculate_total_haste()
 								['PDT'] = 0,['MDT'] = 0,['BDT'] = 0,['DT'] = 0,['MDT2'] = 0,['PDT2'] = 0,
 								['Store TP'] = 0,['Dual Wield'] = 0 ,['Fast Cast'] = 0 ,['Martial Arts'] = 0,['damage'] = 0,
 								["Double Attack"] = 0,["Tripple Attack"] = 0,['Quadruple Attack'] = 0,["Critical hit rate"] = 0,["Critical hit damage"] = 0,["Subtle Blow"] = 0,
-								-- ── OmniWatch patch ─────────────────────────
+								-- ── stats patch ─────────────────────────
 								-- Paeon → Regen, Ballad → Refresh, Tactician's
 								-- Roll → Regain. Without these keys present in
 								-- the reset, the aggregator at the end of this
@@ -469,7 +469,7 @@ function calculate_total_haste()
 								-- the aggregator drops it silently.
 								['Snapshot'] = 0,
 								-- Elemental resistances (Carols I/II). Bar
-								-- spells write here too via OmniWatch's own
+								-- spells write here too via the
 								-- buff watcher (separate from the bard chain).
 								['Fire Resist']    = 0, ['Ice Resist']   = 0,
 								['Wind Resist']    = 0, ['Earth Resist'] = 0,

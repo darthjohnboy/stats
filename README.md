@@ -1,23 +1,14 @@
 # stats
 
-A lightweight, standalone Windower 4 addon: just the OmniWatch **stats panel**,
-as an in-game GearInfo-style text panel. No Python overlay, no UDP, no
-party/target/DPS/chat/marketplace — only your own stats, plus a pet section.
+A lightweight, standalone Windower 4 addon: an in-game **stats panel**
+showing only your own stats, plus a pet section.
 
 ![stats panel in game (GEO99/RDM55)](screenshot.png)
 
 ## What it shows
 
-A draggable panel (dark background) in a GearInfo-style grid, built from one
-`windower.text` primitive per line so the headers can be bigger than the
-values: stat labels + the player-name header are Consolas 14 bold, stat
-values are Consolas 12 normal. (Windower's `texts` applies one size + bold
-to a whole panel, so a single object can't do this — the panel is one
-`texts` background/drag handle plus per-line primitives glued to it.)
-Because the two sizes have different character widths, value lines are
-laid out by pixel — each value is spaced so its center lands on its
-label's center — so the numbers sit directly under their labels.
-grid: each stat is a cell with its label above its value, labels colored by
+A draggable panel (dark background) in a grid: each stat is a cell with
+its label above its value, labels colored by
 category (blue offense, amber multi-attack, red haste, green TP/DW, cyan
 caster, purple damage taken). Values at zero are dimmed; capped haste is
 cyan and negative damage-taken is green, so the numbers that matter pop.
@@ -55,7 +46,7 @@ short on jobs that don't use a stat (e.g. no ranged row on a mage).
    Both addons draw a stats panel and run the same packet handlers; running
    both defeats the point of a lightweight replacement.
 
-No OmniWatch.exe, no Python, no extra downloads. The item cache this addon
+No extra downloads. The item cache this addon
 builds is saved as `data\<character>_stats_cache.lua`, separate from
 GearInfo's cache, so the two never share files.
 
@@ -83,15 +74,15 @@ Drag the panel anywhere — its position is saved when the addon unloads.
 ## Skins (v1.5.4)
 
 A skin controls how the panel looks — essentially every visual aspect
-is a skin field, all of them optional: font, header/value sizes,
+is a skin field, all of them optional: header/value sizes,
 padding, grid, layout, background color + alpha, the palette, a real
 border frame, rounded corners, text alignment, a background picture,
-the window title, section-header style, label/value colors and fonts,
+the window title, section-header style, label/value colors,
 spacing, which sections show and in what order, and a text outline.
 Skins live in `skins/` (one file per skin); the choice is saved at once
 and survives reloads.
 
-- `default` — the panel as it has always looked: Consolas 14/12, black
+- `default` — the panel as it has always looked: black
   background at alpha 170, 4 columns, flat `grid` layout. No border,
   no picture, square corners, classic alignment.
 - `xiv` — FFXIV-style: dark blue-grey background, light text, blue header
@@ -103,15 +94,11 @@ and survives reloads.
   subtle dark blue-grey gradient picture behind the text.
 - `ffxi` — native FFXI-window look: semi-transparent dark navy
   background, a 2px pale blue-white frame with rounded corners,
-  center-justified text, a serif font (Times New Roman) like the game's
-  UI text, `sections` layout, white titles, and a subtle dark navy
+  center-justified text, `sections` layout, white titles, and a subtle dark navy
   gradient picture behind the text.
 - `ff1` — classic Final Fantasy I (NES) menu window: the iconic deep-blue
   panel (0,0,168), a 2px white frame with rounded corners,
-  center-justified text, and a retro monospace font ('Courier New' bold
-  headers), `sections` layout, white titles. Install the free
-  "Press Start 2P" font (Google Fonts) and set `font = 'Press Start 2P'`
-  in the skin for the authentic 8-bit look.
+  center-justified text, `sections` layout, white titles.
 
 A skin can set `layout = 'grid'` (one flat grid) or
 `layout = 'sections'` (the window look). A skin that omits `layout`
@@ -174,7 +161,7 @@ Stats are computed by a vendored copy of the GearInfo engine
 (`gearinfo/`: Statics, Gear_Processing, Calculator, Buff_Processing,
 Packet_parsing, Action_Processing), loaded as a library by
 `gearinfo/_loader.lua`. It reads your equipped gear, buffs, job traits,
-merits and job points and produces the same numbers GearInfo/OmniWatch do.
+merits and job points and produces the panel's numbers.
 
 Recompute is **event-driven, not per-frame**: the addon watches a cheap
 signature (equipped item ids + buff ids + job + pet presence + JP spent)
@@ -197,7 +184,7 @@ Movement speed is the max across items, not a sum.
 - **Store TP:** gear + buff + job trait + merits (×2 per merit) + JP gift,
   mirroring the sum inside the engine's TP-per-hit math.
 - **Magic Accuracy / Magic Attack Bonus:** gear + buff + half your base INT
-  (OmniWatch's approximation — magic skill isn't included, so it runs a
+  (an approximation — magic skill isn't included, so it runs a
   little under `/checkparam` on casters).
 - **Defense:** engine defense + Protect DEF (buff 40; tier estimated from
   your own job/level: I/II +50, III +90, IV +140, V +220).
@@ -216,25 +203,23 @@ Movement speed is the max across items, not a sum.
   Weapon Skill Damage. Other gifts are already covered by the engine's own
   paths — applying the full gift set would double-count Accuracy/Attack.
 
-## What it does NOT do (vs OmniWatch)
+## Limitations
 
-- **No pet-buff tracking from packets.** OmniWatch never tracked the
-  player's own pet buffs from packets either — the engine's 0x076 handler
+- **No pet-buff tracking from packets.** The engine's 0x076 handler
   only tracks party members. stats shows pet buffs only if Windower
   exposes them on the pet mob object (`pet.buffs`); if your Windower build
   doesn't, the Buffs line is simply omitted. HP% and TP are reliable.
 - **No march/roll/geo potency snooping.** Song/roll/geo potencies use
-  GearInfo's static values, not OmniWatch's per-cast packet snooping, so
+  GearInfo's static values, not per-cast packet snooping, so
   a March with unusual potency may read slightly off.
 - **No food / Gain / Boost / Unity-JSE native-rank overlays**, no sim mode,
   no DPS, no party/target panels — none of that is in this addon.
-- **Movement speed is gear only.** OmniWatch's full formula (Bolter's Roll,
-  Mazurka, Quickening, etc.) isn't ported.
+- **Movement speed is gear only.** Buffs like Bolter's Roll,
+  Mazurka, and Quickening aren't included.
 - **Opaque "Path: X" augments** (Odyssey gear, some JSE pieces) can't be
   decoded from the augment string, so those pieces may undercount.
-- **Wyvern Double Attack from job points is NOT included.** OmniWatch's
-  source flags "+3% DA per wyvern level at 1200 JP" as an unverified claim;
-  it isn't added here either.
+- **Wyvern Double Attack from job points is NOT included.** The
+  "+3% DA per wyvern level at 1200 JP" claim is unverified, so it isn't added.
 - **March haste uses GearInfo's static values** (Victory 126 / Advancing
   107 / Honor 163, in /1024 units), not per-cast values.
 
@@ -246,7 +231,7 @@ stats/
   README.md               This file
   data/                   Item cache (created on first run)
   gearinfo/
-    _loader.lua           Engine loader (adapted from OmniWatch's)
+    _loader.lua           Engine loader
     Statics.lua           Engine globals / stat tables
     Gear_Processing.lua   Gear stat parsing (incl. set bonuses, augments)
     Calculator.lua        TP/hit, Dual Wield, haste, STP helpers
@@ -258,10 +243,8 @@ stats/
                           geo spells)
 ```
 
-Engine files are vendored from GearInfo as integrated into
-[OmniWatch](https://github.com/BalladOfWorms/OmniWatch) (BalladOfWorms),
-used here as the computation layer only. stats's own display/glue
-code (`stats.lua`) is new.
+Engine files are vendored from GearInfo and used here as the
+computation layer only.
 
 ## Troubleshooting
 

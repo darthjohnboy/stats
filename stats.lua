@@ -1,9 +1,8 @@
 -- ═══════════════════════════════════════════════════════════════════════════
 -- stats.lua — standalone Windower 4 addon
 -- ═══════════════════════════════════════════════════════════════════════════
--- A lightweight, in-game, GearInfo-style stats panel: the "stats panel"
--- from BalladOfWorms/OmniWatch, cut down to run on its own. No Python
--- overlay, no UDP, no party/target/DPS/chat/marketplace panels.
+-- A lightweight, in-game stats panel. No Python overlay, no UDP,
+-- no party/target/DPS/chat/marketplace panels.
 --
 -- Shows (computed live from equipped gear + buffs + traits + gifts):
 --   Accuracy / Attack (main + off-hand + ranged), Evasion, Defense,
@@ -17,21 +16,21 @@
 --
 -- Where the numbers come from:
 --   * Gear/buff parsing and the acc/att/eva/def formulas: the vendored
---     GearInfo engine in gearinfo/ (sebyg666/GearInfo, as shipped in
---     OmniWatch). stats calls _gi.refresh_all() and
+--     GearInfo engine in gearinfo/ (sebyg666/GearInfo). stats calls
+--     _gi.refresh_all() and
 --     _gi.compute_player_stats() and layers the extras on top.
 --   * Multi-hit / crit / subtle blow / fast cast / store TP totals are
 --     gear + buff + innate job trait + job-point gift, following
---     OmniWatch's ow_compute_stats() layering. The job-trait table is
---     copied from OmniWatch (BG-wiki data); the gift allow-list matches
---     OmniWatch's (Fast Cast, Double Attack, Triple Attack, Subtle Blow,
+--     the compute-stats layering. The job-trait table is
+--     copied in (BG-wiki data); the gift allow-list matches
+--     the standard list (Fast Cast, Double Attack, Triple Attack, Subtle Blow,
 --     Magic Evasion, Snapshot only — everything else a gift grants is
 --     already covered by the engine's own paths).
---   * Magic Accuracy / Magic Attack Bonus use OmniWatch's approximation:
+--   * Magic Accuracy / Magic Attack Bonus use the approximation:
 --     gear + buff value, plus half your base INT. Magic skill is NOT
 --     included, so the number runs a little under /checkparam on casters.
 --   * Haste uses GearInfo's buff potencies (static march values), NOT
---     OmniWatch's per-cast snooping — a march's exact potency may differ
+--     per-cast snooping — a march's exact potency may differ
 --     by a fraction of a percent from the panel.
 --   * The engine does not parse a few stats, so stats reads them
 --     straight from item descriptions + augments: Weapon Skill Damage,
@@ -40,7 +39,7 @@
 --     glyphs, and "Pet:"/"Wyvern:" pet stats.
 --   * Gear with opaque "Path: X" augments (Odyssey gear, some JSE
 --     pieces) can't be read by the GearInfo parser, so those pieces may
---     undercount vs OmniWatch. Same limitation as vanilla GearInfo.
+--     undercount. Same limitation as vanilla GearInfo.
 --   * Unity-augmented gear assumes Unity rank 1 (max). Change it with
 --     //stats rank <1-11> if your Unity rank is lower.
 --   * Pet buffs: shown only if Windower exposes them on the pet mob
@@ -53,7 +52,7 @@
 -- the Call Wyvern countdown ticks. Nothing runs every frame; that is the
 -- whole point of this addon.
 --
--- Skins: the panel's look (font, sizes, padding, grid, background,
+-- Skins: the panel's look (sizes, padding, grid, background,
 -- palette) comes from a named skin in skins/ — see skins/README.md.
 -- //stats skin <name> switches immediately, //stats skins lists them,
 -- and the choice persists across reloads. The built-in 'default' skin
@@ -61,7 +60,7 @@
 -- ═══════════════════════════════════════════════════════════════════════════
 
 _addon.name = 'stats'
-_addon.author = 'Bruno — engine: GearInfo (sebyg666), via OmniWatch (BalladOfWorms)'
+_addon.author = 'Bruno — engine: GearInfo (sebyg666)'
 _addon.version = '1.5.5'
 _addon.commands = {'stats', 'sp'}
 
@@ -899,8 +898,7 @@ local function sp_chat(msg, color)
     windower.add_to_chat(color or 207, '[stats] ' .. msg)
 end
 
--- ── Wyvern tracking (ported from OmniWatch: ow_wyvern_note_spirit_link /
---    ow_wyvern_ja_haste, OmniWatch.lua ~23258-23299) ─────────────────────────
+-- ── Wyvern tracking ───────────────────────────────────────────────────────
 -- Spirit Link transfers wyvern EXP: each link grants (Empathy merits)
 -- levels, capped at 5 levels, each worth +2% JA haste (cap +10%).
 -- Without Empathy merits the wyvern never levels and there is no bonus.
@@ -969,8 +967,7 @@ end
 -- ═══════════════════════════════════════════════════════════════════════════
 -- The GearInfo engine drops these stats (they have no key in its
 -- stat_table), so stats reads them straight from item descriptions
--- and decoded augments. Pattern style mirrors OmniWatch's
--- ow_parse_desc_line (a non-digit key, optional colon, signed integer,
+-- and decoded augments. Pattern style: a non-digit key, optional colon, signed integer,
 -- optional %); narrowed to the handful of stats the panel shows.
 -- Movement speed is the MAX across items (gear movement speed does not
 -- stack); everything else sums.
@@ -1021,8 +1018,7 @@ local function sp_parse_extra_line(tbl, text, patterns, is_max)
     end
 end
 
--- Elemental affinity glyphs (ported from OmniWatch: PW_ELEM_PATTERNS /
--- ow_extract_elem_glyphs, OmniWatch.lua ~22655-22700). Item descriptions
+-- Elemental affinity glyphs. Item descriptions
 -- carry affinity as a non-printable glyph byte (0xE0..0xE7, or the UTF-8
 -- form U+E000..U+E007) followed by a signed integer.
 local SP_ELEM_KEYS = {
@@ -1163,7 +1159,7 @@ end
 
 -- ═══════════════════════════════════════════════════════════════════════════
 -- Job traits, job-point gifts, Protect, Flurry
--- (ported from OmniWatch ow_compute_stats; BG-wiki data)
+-- (ported from the compute-stats logic; BG-wiki data)
 -- ═══════════════════════════════════════════════════════════════════════════
 local SP_JOB_TRAITS = {
     -- WAR: Double Attack
@@ -1194,7 +1190,7 @@ local function sp_trait_value(job, trait, level)
     return best
 end
 
--- Job-point gifts: ONLY these seven stats (OmniWatch's six-stat
+-- Job-point gifts: ONLY these seven stats (the six-stat
 -- allow-list, plus Weapon Skill Damage — see note below).
 -- Everything else a gift grants is already covered by the engine's own
 -- paths; applying the full gift set here double-counted Accuracy/Attack.
@@ -1205,7 +1201,7 @@ local SP_GIFT_MAP = {
     ["Subtle Blow Effect"]    = "subtle blow",
     ["Magic Evasion Bonus"]   = "magic evasion",
     ["Snapshot Effect"]       = "snapshot",
-    -- Deviation from OmniWatch's allow-list: "Weapon Skill Damage" gifts
+    -- Deviation from the allow-list: "Weapon Skill Damage" gifts
     -- (e.g. +3% at 550 JP, +5% at 1200 JP) are added here. Nothing else
     -- in stats adds gift WSD — the engine only parses WSD from gear
     -- descriptions — so there is no double-count risk.
@@ -1252,7 +1248,7 @@ local function sp_apply_traits(S, p)
     end
 end
 
--- Protect DEF (ported from OmniWatch ow_send_stats). GearInfo's defense
+-- Protect DEF (ported from the send-stats logic). GearInfo's defense
 -- does not include the Protect buff, so add it here. Tier is estimated
 -- from your own job/level when the cast wasn't witnessed; DEF by tier:
 -- I/II +50, III +90, IV +140, V +220. Buff id 40 = Protect.
@@ -1291,7 +1287,7 @@ local function sp_protect_def(p)
     return SP_PROTECT_DEF[best] or 0
 end
 
--- Flurry I / II (ported from OmniWatch ow_compute_stats): ranged-attack
+-- Flurry I / II (ported from the compute-stats logic): ranged-attack
 -- delay reduction, effectively a Snapshot bonus. Buff ids 265 (I) and
 -- 581 (II); II overrides I. Values: I +15, II +30.
 local SP_FLURRY_I, SP_FLURRY_II = 265, 581
@@ -1311,7 +1307,7 @@ end
 -- ═══════════════════════════════════════════════════════════════════════════
 -- Compute — rebuild the stats snapshot S
 -- ═══════════════════════════════════════════════════════════════════════════
--- Layering mirrors OmniWatch's ow_compute_stats(), minus sim, food,
+-- Layering mirrors the compute-stats, minus sim, food,
 -- Gain/Boost, Unity/JSE native-rank overlays and Python-only bits:
 --   gear (Gear_info) + buff (Buffs_inform) + job trait + JP gift
 --   (+ "Pet Alive:" gear while a pet is out; + Protect DEF; + Flurry).
@@ -1446,7 +1442,7 @@ local function sp_compute()
     s['spell interruption rate'] = sp_n(extra['spell interruption rate'])
     s['weapon skill damage']     = sp_n(extra['weapon skill damage'])
 
-    -- Magic Accuracy / Magic Attack Bonus (OmniWatch's approximation:
+    -- Magic Accuracy / Magic Attack Bonus (the approximation:
     -- gear + buff, plus half your BASE int. Magic skill is not included.)
     local base_int = sp_n(base.INT or base['int'])
     s['magic accuracy'] = math.floor(base_int / 2)
@@ -1476,7 +1472,7 @@ local function sp_compute()
         end
     end
 
-    -- Movement speed (gear max only — OmniWatch's full formula with
+    -- Movement speed (gear max only — the full formula with
     -- Bolter's Roll / Mazurka / Quickening is not ported).
     s['movement speed'] = sp_n(extra['movement speed'])
 
@@ -1548,7 +1544,7 @@ local function sp_compute()
             -- Bonuses your gear gives the pet ("Pet:" / "Wyvern:" lines).
             -- NOTE: the wyvern's Double Attack from job points / wyvern
             -- level ("+3% DA per wyvern level at 1200 JP") is an
-            -- UNVERIFIED claim in OmniWatch's source — it is NOT added.
+            -- UNVERIFIED claim in the source — it is NOT added.
             ['double attack']     = sp_n(pet_stats['double attack']),
             ['triple attack']     = sp_n(pet_stats['triple attack']),
             ['quadruple attack']  = sp_n(pet_stats['quadruple attack']),
@@ -2721,8 +2717,7 @@ windower.register_event('incoming chunk', function(id, data)
     end
 end)
 
--- Spirit Link detection for the wyvern level counter (ported from
--- OmniWatch's action handler). Windower's 'action' event passes one
+-- Spirit Link detection for the wyvern level counter. Windower's 'action' event passes one
 -- table: category 6 = job ability, param = ability id. Only our own
 -- casts count; the id is resolved by NAME so no hardcoded id.
 windower.register_event('action', function(act)

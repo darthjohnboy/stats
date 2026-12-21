@@ -1,7 +1,7 @@
 -- BLU spell -> trait + stat-bonus table.
 --
 -- Source of truth: GearInfo's Blue_Mage_Spells.lua (id-keyed) merged
--- with OmniWatch's snake_case trait-key naming convention. GearInfo's
+-- with the snake_case trait-key naming convention. GearInfo's
 -- `points` and `trait` fields cross-checked against the prior name-
 -- keyed Blu_spell_traits.lua at zero divergence on overlapping spells.
 --
@@ -12,14 +12,13 @@
 --       <trait_key> = <points>,             -- one trait contribution; omitted
 --                                           -- when GearInfo's trait = N/A.
 --                                           -- Trait keys match
---                                           -- OW_BLU_TRAIT_TABLES in
---                                           -- OmniWatch.lua: dw, da,
+--                                           -- the BLU trait tables: dw, da,
 --                                           -- triple_attack, fast_cast,
 --                                           -- mab, mdb, etc.
 --       stats  = {str=N, dex=N, vit=N,      -- per-spell attribute bonuses
 --                 agi=N, int=N, mnd=N,      -- (only nonzero shown). Lower-
 --                 chr=N},                   -- case keys match the stats[]
---                                           -- dict naming in OmniWatch.
+--                                           -- dict naming used here.
 --       vitals = {hp=N, mp=N},              -- per-spell HP/MP modifiers
 --                                           -- (only nonzero shown). NOT
 --                                           -- currently wired to the
@@ -28,10 +27,10 @@
 --   }
 --
 -- Spell-name keys come from GearInfo's `en` field, mirroring
--- windower res.spells[*].english. OmniWatch's case-insensitive index
--- (OW_BLU_SPELLS_LC) handles casing differences across sources.
+-- windower res.spells[*].english. A case-insensitive index
+-- handles casing differences across sources.
 --
--- ── Trait notes (matches OW_BLU_TRAIT_TABLES in OmniWatch.lua):
+-- ── Trait notes (matches the BLU trait tables):
 --   dw             8 pts -> 10%, 16 -> 15%, 24 -> 25%, 32 -> 30%,
 --                  40 -> 35% (DW V, gated on 100+ JP gift),
 --                  48 -> 37% (DW VI, gated on 1200+ JP gift)
@@ -41,7 +40,7 @@
 --   trait label corresponds to spells that grant Double Attack only,
 --   while "Triple Attack" labels spells that grant Triple Attack only —
 --   these are distinct traits with different spell sets. They are mapped
---   to `da` and `triple_attack` here so OmniWatch's stats panel can show
+--   to `da` and `triple_attack` here so the stats panel can show
 --   them separately.
 --
 -- ── BLU job-point gifts that boost trait points:
@@ -55,7 +54,7 @@
 -- ── _by_id fallback at bottom of file:
 --   M._by_id[<spell_id>] = M[<spell_name>]
 --   For consumers that have a spell id in hand and want the entry
---   without going through res.spells. The OmniWatch BLU aggregator
+--   without going through res.spells. The stats BLU aggregator
 --   primarily looks up by name; this is a convenience fallback.
 
 local M

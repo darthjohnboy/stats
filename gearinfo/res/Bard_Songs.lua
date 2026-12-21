@@ -1,7 +1,7 @@
 -- BRD song data (id-keyed, GearInfo-native shape).
 --
 -- Source: GearInfo's Bard_Songs.lua (id-keyed potency tables) merged
--- with OmniWatch's per-song metadata (family, merit_key, jp_key,
+-- with per-song metadata (family, merit_key, jp_key,
 -- mirror_ranged, marcato_extends_duration, haste_cap). Metadata fields
 -- are embedded INLINE in each song entry; GearInfo ignores them
 -- harmlessly when iterating with `for Song_id, Song_table in pairs()`
@@ -14,7 +14,7 @@
 --       element = 0,
 --       effect = {[1] = "Attack"},              -- stat name(s) the song grants
 --       ["Bard Bonus"] = {[0]=32, ..., [10]=0}, -- potency by All_songs level
---       -- OmniWatch metadata extensions (ignored by GearInfo):
+--       -- stats metadata extensions (ignored by GearInfo):
 --       family = "minuet",
 --       merit_key = "minuet_effect", merit_per = 1,
 --       jp_key    = "minuet_effect", jp_per    = 1,
@@ -28,8 +28,8 @@
 -- per-plus number.
 --
 -- Gear tables (instrument/armor → Song+, duration%, song-class duration%)
--- live separately in data/resources/BardGear.lua — those are OmniWatch
--- concepts not part of GearInfo's data model.
+-- live separately in data/resources/BardGear.lua — not part of
+-- GearInfo's data model.
 
 return {
     [378] = {id=378, en="Army's Paeon", element=6, effect={[1]="Regen"}, ["Bard Bonus"]={[0]=2,[1]=3,[2]=4,[3]=5,[4]=6,[5]=7,[6]=8,[7]=9,[8]=10,[9]=11,[10]=0,}, family="paeon", merit_key="paeon_effect", merit_per=1, jp_key="paeon_effect", jp_per=1},
@@ -112,8 +112,8 @@ return {
     --          but does increase duration by 10% per +1 granted." Tier II
     --          also has a damage nullification chance (~15% base, +10%/+1)
     --          which we don't track here.
-    -- effect[1] is the OmniWatch resist key — buff_processing patch adds
-    -- "<Element> Resist" to Buffs_inform's reset, and OmniWatch.lua maps
+    -- effect[1] is the stats resist key — buff_processing patch adds
+    -- "<Element> Resist" to Buffs_inform's reset, and stats maps
     -- those into stats.resist[<element>].
     [195] = {id=195, en="Fire Carol",      element=0, effect={[1]="Fire Resist"},      ["Bard Bonus"]={[0]=80,[1]=88,[2]=96,[3]=104,[4]=112,[5]=120,[6]=128,[7]=136,[8]=144,[9]=152,[10]=152,}, family="carol"},
     [196] = {id=196, en="Ice Carol",       element=1, effect={[1]="Ice Resist"},       ["Bard Bonus"]={[0]=80,[1]=88,[2]=96,[3]=104,[4]=112,[5]=120,[6]=128,[7]=136,[8]=144,[9]=152,[10]=152,}, family="carol"},

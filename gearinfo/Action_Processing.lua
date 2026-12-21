@@ -47,7 +47,7 @@ function on_action(action)
 											"Indi-Fend", "Indi-Precision", "Indi-Voidance",	"Indi-Focus", "Indi-Attunement",
 											"Geo-Regen", "Geo-Refresh", "Geo-Haste", "Geo-STR", "Geo-DEX", "Geo-VIT", "Geo-AGI", "Geo-INT", "Geo-MND", "Geo-CHR", "Geo-Fury", "Geo-Barrier", "Geo-Acumen",	
 											"Geo-Fend", "Geo-Precision","Geo-Voidance","Geo-Focus", "Geo-Attunement",
-											-- ── OmniWatch patch: Carols ─────────────────
+											-- ── stats patch: Carols ─────────────────
 											"Fire Carol", "Ice Carol", "Wind Carol", "Earth Carol",
 											"Lightning Carol", "Water Carol", "Light Carol", "Dark Carol",
 											"Fire Carol II", "Ice Carol II", "Wind Carol II", "Earth Carol II",
@@ -304,7 +304,7 @@ function on_action(action)
 						for index, m_table in pairs(member_table) do
 							if member_table[index].id == action.actor_id then
 								member_table[index].Last_Spell = spell.en
-								-- ── OmniWatch patch ─────────────────────────
+								-- ── stats patch ─────────────────────────
 								-- 0x063's matched_exactly branch (in
 								-- Packet_parsing.lua line 268) gates buff
 								-- full_name/Caster assignment on:

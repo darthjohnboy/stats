@@ -179,7 +179,7 @@ function find_all_values(item)
 		-- Check Unity gear for stat and value.
 		for k, v in pairs(Unity_rank) do
 			if item.id == k then
-				-- OmniWatch patch (2026-06-04): Unity Ranking gear stats
+				-- stats patch (2026-06-04): Unity Ranking gear stats
 				-- scale as a fixed-step ramp over the TOP FIVE ranks, NOT a
 				-- linear interpolation across all 11. Empirically verified
 				-- against in-game /checkparam on two items:
@@ -209,7 +209,7 @@ function find_all_values(item)
 					edited_item['Unity Ranking Bonus Applied'] = v['Unity Ranking'] .. ' + ' ..tostring(value)
 				end 
 				
-				-- OmniWatch patch (2026-05-16): Unity_rank[id].augments is the
+				-- stats patch (2026-05-16): Unity_rank[id].augments is the
 				-- ADDITIONAL static augment list that the +1/HQ variants of
 				-- Unity items carry on top of the rank-scaled main stat
 				-- (e.g. Comeuppances +1 has the Accuracy roll above PLUS a
@@ -221,7 +221,7 @@ function find_all_values(item)
 				-- land in the same edited_item table; from there they flow
 				-- through get_equip_stats into Gear_info naturally.
 				--
-				-- OmniWatch patch (2026-05-20): ONLY apply the static
+				-- stats patch (2026-05-20): ONLY apply the static
 				-- augment block when the item is ACTUALLY augmented. These
 				-- stats come from physically augmenting the piece (Unity
 				-- accolades) — an unaugmented Unity item should get the
@@ -252,7 +252,7 @@ function find_all_values(item)
 			end
 		end
 		
-		-- OmniWatch patch (2026-05-16): JSE neck augments (Reisenjima/
+		-- stats patch (2026-05-16): JSE neck augments (Reisenjima/
 		-- Sortie pieces in Misc_augments.lua / ow_unity_augments). These
 		-- are items whose max-rank augments aren't carried in the in-game
 		-- item description text, so desypher_description on item.discription
@@ -282,7 +282,7 @@ function find_all_values(item)
 					-- edited_item[k] = tonumber(v)
 				-- end
 				if k == 'skill' then
-					-- OmniWatch patch (2026-10-10): a Weapon-category item whose
+					-- stats patch (2026-10-10): a Weapon-category item whose
 					-- skill id has no entry in res.skills (skill 0 on some
 					-- non-combat weapon-slot items, or an id the user's resources
 					-- don't know) made :with() return nil, and indexing .en threw
@@ -331,14 +331,14 @@ function check_for_augments(item)
 	local item_t = res.items:with('id', item.id)
 	local temp = T{}
 	if augs then
-		-- OmniWatch patch: REMA / Dynamis Divergence weapons return opaque
+		-- stats patch: REMA / Dynamis Divergence weapons return opaque
 		-- strings like "Path: A", "Rank: 15", "Damage: 0", etc. via
 		-- extdata.decode. desypher_description can't extract stats from
 		-- these — "Path" is not a valid stat name and the line silently
 		-- drops. We detect path strings (case-insensitive "path: X") and
-		-- redirect through OmniWatch's ow_path_augments table, which
+		-- redirect through the ow_path_augments table, which
 		-- holds the R15 max-rank stat list per item_id × path key (loaded
-		-- from gearinfo/res/DREMA_augments.lua via the OmniWatch loader).
+		-- from gearinfo/res/DREMA_augments.lua via the loader).
 		-- Each resolved stat line is then fed through desypher_description
 		-- the same way a normal augment string would be.
 		--
@@ -366,11 +366,11 @@ function check_for_augments(item)
 					-- abbreviation rewrites (Ranged Acc / Mag. Acc /
 					-- Magic Atk. Bonus / etc.) apply.
 					--
-					-- OmniWatch rule (2026-05-21): a DREMA weapon's
+					-- stats rule (2026-05-21): a DREMA weapon's
 					-- AUGMENTS affect only the hand it's equipped in. The
 					-- path-augment Accuracy/Attack would otherwise land in
 					-- the shared stat bucket (applied to BOTH hands = the
-					-- offhand leak). Skip them HERE; OmniWatch's path-aug
+					-- offhand leak). Skip them HERE; the path-aug
 					-- re-add applies them to the equipped hand only. This
 					-- only affects the AUGMENT acc/att — the weapon's BASE
 					-- Accuracy/Attack come through GearInfo's normal item
@@ -382,7 +382,7 @@ function check_for_augments(item)
 							if i == 'Accuracy' or i == 'Attack'
 							   or i == 'Magic Accuracy'
 							   or i == 'Magic Atk. Bonus' then
-								-- skip — handled by OmniWatch's own path-aug
+								-- skip — handled by the path-aug
 								-- parse (which adds these to stats directly
 								-- from ow_path_augments). Accuracy/Attack are
 								-- re-added per-hand; Magic Accuracy / Magic
@@ -390,7 +390,7 @@ function check_for_augments(item)
 								-- path. Letting them through HERE too would
 								-- double-count: GearInfo's compute would
 								-- include them in Gear_info['Magic Accuracy'],
-								-- which OmniWatch ALSO copies through after
+								-- which is also copied through after
 								-- the gear scan — so a DREMA weapon's path
 								-- Magic Accuracy+50 showed as +100. (Regular
 								-- acc/att never doubled because they were
@@ -554,13 +554,13 @@ function desypher_description(discription_string, item_t, _in_pet_alive_clause)
 	discription_string = string.gsub(discription_string, 'M%.%s?Atk%.?%s?Bns%.%s?', 'Magic Atk. Bonus')
 	discription_string = string.gsub(discription_string, 'M%.%s?Atk%.%s?', 'Magic Atk. Bonus')
 	
-	-- OmniWatch patch: 'Weapon Skill Accuracy', 'Weapon Skill Damage',
+	-- stats patch: 'Weapon Skill Accuracy', 'Weapon Skill Damage',
 	-- 'Weapon Skill Attack' etc. need rewriting BEFORE the bare
 	-- 'Accuracy' / 'Attack' patterns run below. Otherwise the unanchored
 	-- gmatch in the main loop picks up the "Accuracy+10" substring of
 	-- "Weapon Skill Accuracy+10" and adds +10 to Accuracy, which is
 	-- wrong (WS Accuracy applies only during weapon skills, not to the
-	-- general acc total). Without these rewrites BalladOfWorms saw a +10 WS
+	-- general acc total). Without these rewrites  saw a +10 WS
 	-- Accuracy ring inflating his idle Accuracy by 10.
 	--
 	-- We rewrite to underscore variants so the bare-stat pattern
@@ -584,7 +584,7 @@ function desypher_description(discription_string, item_t, _in_pet_alive_clause)
 	discription_string = string.gsub(discription_string, '\"Mag.%s?Atk.%s?Bns.\"', 'Magic Atk. Bonus' ) 
 	
 	discription_string = string.gsub(discription_string, 'Magic Evasion', 'Magic_evasion' )
-	-- OmniWatch patch: Nyame and other ilvl pieces print "Magic Eva.+150"
+	-- stats patch: Nyame and other ilvl pieces print "Magic Eva.+150"
 	-- with a period. Normalize before the bare "Eva." substitution so
 	-- the longer form wins (otherwise "Eva.+150" would gsub first and
 	-- leave a "Magic Evasion+150" that doesn't match valid_strings'
@@ -593,7 +593,7 @@ function desypher_description(discription_string, item_t, _in_pet_alive_clause)
 	discription_string = string.gsub(discription_string, 'Mag%.%s?Eva%.%s?', 'Magic_evasion')
 	discription_string = string.gsub(discription_string, '\"Magic Def. Bonus\"', 'Magic Def. Bonus' )
 	
-	-- OmniWatch patch: Nyame and several other ilvl pieces print
+	-- stats patch: Nyame and several other ilvl pieces print
 	-- "Eva.+119" with a period instead of "Evasion+119". The original
 	-- valid_strings list only matches 'Evasion', so abbreviated lines
 	-- silently dropped — verified missing on Nyame Sollerets (Eva.+119
@@ -794,11 +794,11 @@ end
 
 function get_equip_stats(equipment_table)
 
-	-- OmniWatch patch (2026-05-18): the stock GearInfo init was missing
+	-- stats patch (2026-05-18): the stock GearInfo init was missing
 	-- several stat keys. The gate at line ~520 (`if stat_table[key]`)
 	-- treats uninitialized keys as falsy and SILENTLY DROPS any
 	-- equipped contribution. So an item with "Magic Accuracy+40"
-	-- (e.g. BalladOfWorms' Ternion Dagger +1's Unity augment) had its
+	-- (e.g. ' Ternion Dagger +1's Unity augment) had its
 	-- Magic Accuracy contribution discarded entirely — the
 	-- find_all_values pipeline parsed it correctly into the slot,
 	-- but get_equip_stats then dropped it because the key was nil.
@@ -818,7 +818,7 @@ function get_equip_stats(equipment_table)
 									
 									['Evasion skill'] = 0,
 
-									-- OmniWatch additions: previously missing — see comment
+									-- stats additions: previously missing — see comment
 									-- above. Keys must match _AUGMENT_NAME_TO_KEY's stat_key
 									-- values so parsed augments land in cells the get_equip_stats
 									-- loop will recognize.
@@ -899,7 +899,7 @@ function get_equip_stats(equipment_table)
 							elseif key == 'Slow' then
 								stat_table['Haste'] = stat_table['Haste'] - math.floor(value / 100 * 1024)
 							elseif key == 'Combat skills' then
-								-- OmniWatch patch (2026-05-09): the original
+								-- stats patch (2026-05-09): the original
 								-- code added 'Combat skills +N' to all four
 								-- weapon-skill slots (main, sub, range, ammo).
 								-- That double-counted with player.combat_skills
@@ -922,7 +922,7 @@ function get_equip_stats(equipment_table)
 						elseif key == 'Slow' then
 							stat_table['Haste'] = stat_table['Haste'] - math.floor(value / 100 * 1024)
 						elseif key == 'Combat skills' then
-							-- OmniWatch patch (2026-05-09): see explanation
+							-- stats patch (2026-05-09): see explanation
 							-- on the matching block above. Same de-doubling
 							-- fix: keep main, drop sub/range/ammo.
 							stat_table['main'].value = stat_table['main'].value + value
@@ -990,7 +990,7 @@ function get_player_acc(stat_table)
 	
 	local stat_table = stat_table
 	
-	-- OmniWatch patch: when no weapon is equipped, FFXI defaults to
+	-- stats patch: when no weapon is equipped, FFXI defaults to
 	-- Hand-to-Hand for that hand. GearInfo's gear-walk leaves
 	-- stat_table['main'].skill empty when bare-handed, so the
 	-- player_base_skills loop below never matches and the H2H skill
@@ -1083,7 +1083,7 @@ function get_player_att(stat_table)
 	
 	local stat_table = stat_table
 	
-	-- OmniWatch patch: same H2H fallback as get_player_acc. When
+	-- stats patch: same H2H fallback as get_player_acc. When
 	-- nothing is equipped main/sub skill is empty, but FFXI defaults
 	-- to Hand-to-Hand. Ensures the H2H skill value flows into both
 	-- the acc and att calcs consistently.

@@ -2,7 +2,7 @@
 -- gearinfo/_loader.lua  (stats)
 -- ═══════════════════════════════════════════════════════════════════════════
 -- Vendored copy of sebyg666/GearInfo, integrated into stats as a
--- library. Adapted from the loader shipped in BalladOfWorms/OmniWatch.
+-- library.
 -- This loader:
 --   (1) initializes the global state expected by GearInfo (Statics.lua)
 --   (2) loads the data tables under gearinfo/res/
@@ -13,8 +13,7 @@
 --       and spells so buff potencies are exact).
 --
 -- stats has no competing action handler, so Action_Processing is
--- loaded plainly here. (OmniWatch had to capture its handler because
--- OmniWatch already owns an 'action' handler.)
+-- loaded plainly here.
 --
 -- The original GearInfo addon should be UNLOADED while stats runs
 -- (//lua unload GearInfo): both would draw a stats panel and both would
