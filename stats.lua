@@ -61,7 +61,7 @@
 
 _addon.name = 'stats'
 _addon.author = 'Bruno — engine: GearInfo (sebyg666)'
-_addon.version = '1.5.5'
+_addon.version = '1.5.6'
 _addon.commands = {'stats', 'sp'}
 
 local texts  = require('texts')
@@ -71,6 +71,19 @@ local config = require('config')
 -- borders just don't draw (a skin that asks for one gets a chat warning).
 local _has_images, images = pcall(require, 'images')
 if not _has_images then images = nil end
+
+-- GitHub auto-update (updater.lua, shared module). Optional: if the
+-- file is missing or fails to load, the addon runs normally and only
+-- //stats update reports the problem.
+local _ok_updater, updater = pcall(dofile, windower.addon_path .. 'updater.lua')
+if not _ok_updater or type(updater) ~= 'table' then
+    updater = {
+        init = function() end,
+        command = function()
+            windower.add_to_chat(167, 'Stats: updater.lua missing or failed to load.')
+        end,
+    }
+end
 
 -- ── Settings (position persists via the config lib on unload) ─────────────
 local sp_settings = config.load({
@@ -2756,7 +2769,8 @@ local function sp_help()
         .. ' //stats hide <section> //stats show <section>'
         .. ' //stats show all //stats hidden //stats refresh'
         .. ' //stats rank <1-11> //stats skin <name> //stats skins'
-        .. ' //stats debug //stats reparse //stats help  (//sp also works)')
+        .. ' //stats debug //stats reparse //stats update'
+        .. ' //stats update auto on|off //stats help  (//sp also works)')
 end
 
 windower.register_event('addon command', function(...)
@@ -2863,6 +2877,8 @@ windower.register_event('addon command', function(...)
             tostring(S['store tp']), tostring(S['fast cast']),
             S['gear haste'], S['magic haste'], S['ja haste'],
             S['total haste'], tostring(S['tp per hit'])))
+    elseif cmd == 'update' then
+        updater.command({args[2], args[3]})
     elseif cmd == 'help' then
         sp_help()
     else
@@ -2880,3 +2896,4 @@ sp_chat('loaded. ' .. (_gi and 'Engine ready.' or 'ENGINE FAILED TO LOAD — see
     .. ' Skin: ' .. (sp_skin.name or 'default')
     .. '. //stats help for commands. Unload GearInfo while using this'
     .. ' (//lua unload GearInfo).')
+updater.init{repo = 'stats', version = _addon.version, reload_name = 'stats', prefix = 'Stats'}

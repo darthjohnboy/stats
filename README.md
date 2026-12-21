@@ -67,9 +67,34 @@ GearInfo's cache, so the two never share files.
 | `//stats skins` | List all available skins |
 | `//stats skin <name>` | Switch skins immediately (no reload needed) |
 | `//stats debug` | Print the key multi-attack / haste / TP numbers to chat |
+| `//stats update` | Check GitHub for a newer version now and install it |
+| `//stats update auto on\|off` | Turn the daily auto-update check on or off |
 | `//stats help` | List commands |
 
 Drag the panel anywhere — its position is saved when the addon unloads.
+
+## Auto-update (v1.5.6)
+
+stats updates itself from GitHub
+([darthjohnboy/stats](https://github.com/darthjohnboy/stats)). Once a
+day, about 15 seconds after load, it checks the `update.txt` manifest
+in the repo; if a newer version is listed, every file in the manifest
+is downloaded, syntax-checked, and only then moved into place, and the
+addon reloads itself. The previous copy of each replaced file is kept
+next to it as `<file>.bak`, so a bad update can be rolled back by
+renaming the `.bak` files back. Only Lua files are auto-updated.
+
+- `//stats update` — check now (also reports when already up to date).
+- `//stats update auto off` — stop the daily check
+  (`//stats update auto on` re-enables it). The setting lives in
+  `data/update_state.txt` and is shared between multibox clients; the
+  first client to check claims the day, and a lock file stops two
+  clients downloading over each other.
+
+Release checklist (maintainer): bump `_addon.version` in `stats.lua`
+**and** the `version` line in `update.txt` together, list every file
+that should ship in `update.txt`, then push — clients only see the
+update when the manifest version is newer than theirs.
 
 ## Skins (v1.5.4)
 
@@ -228,6 +253,8 @@ Movement speed is the max across items, not a sum.
 ```
 stats/
   stats.lua          Main addon: display, glue, pet/wyvern logic, commands
+  updater.lua        GitHub auto-update module (shared)
+  update.txt         Auto-update manifest (version + file list)
   README.md               This file
   data/                   Item cache (created on first run)
   gearinfo/
