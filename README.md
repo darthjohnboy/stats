@@ -68,12 +68,23 @@ GearInfo's cache, so the two never share files.
 | `//stats skin` | Show the current skin |
 | `//stats skins` | List all available skins |
 | `//stats skin <name>` | Switch skins immediately (no reload needed) |
+| `//stats panel on\|off` | Toggle the side panel: buff uptime bars + weaponskill landed/crit/avg-damage breakdown (persists, draggable) |
+| `//stats panel reset` | Reset side-panel session data |
 | `//stats debug` | Print the key multi-attack / haste / TP numbers to chat |
 | `//stats update` | Check GitHub for a newer version now and install it |
 | `//stats update auto on\|off` | Turn the daily auto-update check on or off |
 | `//stats help` | List commands |
 
 Drag the panel anywhere — its position is saved when the addon unloads.
+
+## Side panel (v1.6.0)
+
+`//stats panel on` opens a separate draggable window: buff uptime
+(sampled once a second, % of session since reset) and a per-weaponskill
+breakdown (count, landed %, crit % of landed, average damage) from
+category-3 action packets. A multi-hit WS counts as one landed/missed
+result, not per-hit accuracy. Off by default; `//stats panel reset`
+clears the session.
 
 ## Auto-update (v1.5.6)
 

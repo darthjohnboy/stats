@@ -61,7 +61,7 @@
 
 _addon.name = 'stats'
 _addon.author = 'Bruno — engine: GearInfo (sebyg666)'
-_addon.version = '1.5.6'
+_addon.version = '1.6.0'
 _addon.commands = {'stats', 'sp'}
 
 local texts  = require('texts')
@@ -93,6 +93,8 @@ local sp_settings = config.load({
     -- Command-managed hidden sections (//stats hide/show), stored as
     -- lowercase canonical keys ('elements', 'pet', ...).
     hidden  = {},
+    side_panel = false,
+    side_pos = { x = 560, y = 200 },
 })
 
 -- ── Skins ────────────────────────────────────────────────────────────────
@@ -2700,6 +2702,8 @@ windower.register_event('prerender', function()
     if now - sp_last_render >= 1.0 then
         sp_last_render = now
         if S and sp_settings.visible then sp_render() end
+        sp_side_sample()
+        sp_side_render()
     end
 end)
 
@@ -2752,12 +2756,128 @@ windower.register_event('unload', function()
         sp_settings.pos.x = x
         sp_settings.pos.y = y
     end
+    if SP_SIDE.box then
+        local ok2, x2, y2 = pcall(function() return SP_SIDE.box:pos() end)
+        if ok2 and x2 and y2 then
+            sp_settings.side_pos.x, sp_settings.side_pos.y = x2, y2
+        end
+        SP_SIDE.box:visible(false)
+    end
     pcall(config.save, sp_settings)
     sp_show_panel(false)
     sp_destroy_visuals()
     -- Delete the line primitives so no orphan text survives the unload.
     for _, pr in ipairs(sp_line_prims) do
         pcall(windower.text.delete, pr)
+    end
+end)
+
+
+-- Side panel (v1.6.0): buff uptime + weaponskill breakdown.
+-- Separate draggable window, off by default, //stats panel on|off.
+-- Buff uptime is sampled once a second from player.buffs (robust to
+-- missed gain/lose events); denominator is time since last reset.
+-- WS rows come from category-3 action packets: landed vs miss message,
+-- crit from the action effect flag (2 = critical hit). Packet-level:
+-- a multi-hit WS is one landed/missed result, not per-hit accuracy.
+local SP_SIDE = { buffs = {}, ws = {}, start = os.time(), last = 0,
+                  elapsed = 0, box = nil }
+local function sp_side_reset()
+    SP_SIDE.buffs, SP_SIDE.ws = {}, {}
+    SP_SIDE.start, SP_SIDE.elapsed = os.time(), 0
+end
+local function sp_side_sample()
+    local now = os.time()
+    if now == SP_SIDE.last then return end
+    local dt = SP_SIDE.last > 0 and math.min(now - SP_SIDE.last, 5) or 0
+    SP_SIDE.last = now
+    if dt <= 0 then return end
+    SP_SIDE.elapsed = SP_SIDE.elapsed + dt
+    local me = windower.ffxi.get_player()
+    if not me or not me.buffs then return end
+    local seen = {}
+    for _, bid in pairs(me.buffs) do
+        if type(bid) == 'number' and bid > 0 and not seen[bid] then
+            seen[bid] = true
+            SP_SIDE.buffs[bid] = (SP_SIDE.buffs[bid] or 0) + dt
+        end
+    end
+end
+local function sp_side_lines()
+    local lines = { '-- Buff uptime / WS --' }
+    local rows = {}
+    for bid, secs in pairs(SP_SIDE.buffs) do
+        local b = res and res.buffs and res.buffs[bid]
+        rows[#rows + 1] = { name = (b and b.en) or ('buff ' .. bid),
+                            pct = SP_SIDE.elapsed > 0
+                                  and secs * 100 / SP_SIDE.elapsed or 0 }
+    end
+    table.sort(rows, function(a, b) return a.pct > b.pct end)
+    if #rows == 0 then lines[#lines + 1] = 'buffs: (none yet)' end
+    for i = 1, math.min(#rows, 12) do
+        local r = rows[i]
+        local filled = math.floor(r.pct / 10 + 0.5)
+        lines[#lines + 1] = string.format('%-16s %s%s %3.0f%%',
+            r.name:sub(1, 16), string.rep('#', filled),
+            string.rep('-', 10 - filled), r.pct)
+    end
+    lines[#lines + 1] = '-- Weaponskills --'
+    local wrows = {}
+    for name, w in pairs(SP_SIDE.ws) do wrows[#wrows + 1] = w end
+    table.sort(wrows, function(a, b) return a.n > b.n end)
+    if #wrows == 0 then lines[#lines + 1] = 'ws: (none yet)' end
+    for i = 1, math.min(#wrows, 10) do
+        local w = wrows[i]
+        lines[#lines + 1] = string.format('%-16s n=%-3d land %3.0f%% crit %3.0f%% avg %d',
+            w.name:sub(1, 16), w.n,
+            w.n > 0 and w.landed * 100 / w.n or 0,
+            w.landed > 0 and w.crits * 100 / w.landed or 0,
+            w.landed > 0 and math.floor(w.dmg / w.landed) or 0)
+    end
+    lines[#lines + 1] = string.format('session %dm  //stats panel reset',
+        math.floor(SP_SIDE.elapsed / 60))
+    return table.concat(lines, '\n')
+end
+local function sp_side_render()
+    if not sp_settings.side_panel then
+        if SP_SIDE.box then SP_SIDE.box:visible(false) end
+        return
+    end
+    if not SP_SIDE.box then
+        SP_SIDE.box = texts.new('', {
+            pos = sp_settings.side_pos,
+            text = { font = 'Consolas', size = 9, alpha = 255,
+                     red = 255, green = 255, blue = 255 },
+            bg = { alpha = 170, red = 0, green = 0, blue = 0, visible = true },
+            flags = { draggable = true, bold = false },
+            padding = 5,
+        })
+    end
+    SP_SIDE.box:text(sp_side_lines())
+    SP_SIDE.box:visible(true)
+end
+windower.register_event('action', function(act)
+    if not act or act.category ~= 3 or not act.targets then return end
+    local me = windower.ffxi.get_player()
+    if not me or act.actor_id ~= me.id then return end
+    local ws = res and res.weapon_skills and res.weapon_skills[act.param]
+    local name = (ws and ws.en) or ('WS ' .. tostring(act.param))
+    local w = SP_SIDE.ws[name]
+    if not w then
+        w = { name = name, n = 0, landed = 0, crits = 0, dmg = 0 }
+        SP_SIDE.ws[name] = w
+    end
+    for _, t in ipairs(act.targets) do
+        for _, a in ipairs(t.actions or {}) do
+            w.n = w.n + 1
+            local miss = a.message == 188 or a.message == 324
+                         or a.message == 659
+            if not miss and (a.param or 0) > 0 then
+                w.landed = w.landed + 1
+                w.dmg = w.dmg + a.param
+                if a.effect == 2 then w.crits = w.crits + 1 end
+            end
+        end
     end
 end)
 
@@ -2769,7 +2889,7 @@ local function sp_help()
         .. ' //stats hide <section> //stats show <section>'
         .. ' //stats show all //stats hidden //stats refresh'
         .. ' //stats rank <1-11> //stats skin <name> //stats skins'
-        .. ' //stats debug //stats reparse //stats update'
+        .. ' //stats panel on|off|reset //stats debug //stats reparse //stats update'
         .. ' //stats update auto on|off //stats help  (//sp also works)')
 end
 
@@ -2865,6 +2985,28 @@ windower.register_event('addon command', function(...)
         sp_chat('skins: ' .. table.concat(sp_skin_names, ', ')
             .. '  (current: ' .. (sp_skin.name or 'default')
             .. ') — switch with //stats skin <name>')
+    elseif cmd == 'panel' then
+        local sub = args[2] and tostring(args[2]):lower() or 'toggle'
+        if sub == 'reset' then
+            sp_side_reset()
+            sp_side_render()
+            sp_chat('side panel data reset')
+        elseif sub == 'on' or sub == 'off' or sub == 'toggle' then
+            if sub == 'toggle' then
+                sp_settings.side_panel = not sp_settings.side_panel
+            else
+                sp_settings.side_panel = (sub == 'on')
+            end
+            pcall(config.save, sp_settings)
+            sp_side_render()
+            sp_chat('side panel ' .. (sp_settings.side_panel and 'on' or 'off'))
+        else
+            sp_chat('usage: //stats panel on|off|toggle|reset')
+        end
+    elseif cmd == 'reset' then
+        sp_side_reset()
+        sp_side_render()
+        sp_chat('side panel data reset')
     elseif cmd == 'debug' then
         if not S then
             sp_chat('no snapshot yet (not logged in or engine not ready)')
