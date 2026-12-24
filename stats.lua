@@ -61,7 +61,7 @@
 
 _addon.name = 'stats'
 _addon.author = 'Bruno — engine: GearInfo (sebyg666)'
-_addon.version = '1.6.0'
+_addon.version = '1.6.1'
 _addon.commands = {'stats', 'sp'}
 
 local texts  = require('texts')
@@ -2686,6 +2686,13 @@ local function sp_refresh_if_needed(force)
     end
 end
 
+-- Side panel state/functions are defined below the event handlers that
+-- call them, so forward-declare the locals here; otherwise the handlers
+-- capture nil globals (v1.6.0 sp_side_sample spam).
+local SP_SIDE = { buffs = {}, ws = {}, start = os.time(), last = 0,
+                  elapsed = 0, box = nil }
+local sp_side_reset, sp_side_sample, sp_side_lines, sp_side_render
+
 -- Prerender loop: signature check twice a second, text re-render once a
 -- second (so the Call Wyvern countdown ticks even when stats don't change).
 local sp_last_check = 0
@@ -2773,20 +2780,18 @@ windower.register_event('unload', function()
 end)
 
 
--- Side panel (v1.6.0): buff uptime + weaponskill breakdown.
+-- Side panel (v1.6.0, scoping fixed v1.6.1): buff uptime + weaponskill breakdown.
 -- Separate draggable window, off by default, //stats panel on|off.
 -- Buff uptime is sampled once a second from player.buffs (robust to
 -- missed gain/lose events); denominator is time since last reset.
 -- WS rows come from category-3 action packets: landed vs miss message,
 -- crit from the action effect flag (2 = critical hit). Packet-level:
 -- a multi-hit WS is one landed/missed result, not per-hit accuracy.
-local SP_SIDE = { buffs = {}, ws = {}, start = os.time(), last = 0,
-                  elapsed = 0, box = nil }
-local function sp_side_reset()
+sp_side_reset = function()
     SP_SIDE.buffs, SP_SIDE.ws = {}, {}
     SP_SIDE.start, SP_SIDE.elapsed = os.time(), 0
 end
-local function sp_side_sample()
+sp_side_sample = function()
     local now = os.time()
     if now == SP_SIDE.last then return end
     local dt = SP_SIDE.last > 0 and math.min(now - SP_SIDE.last, 5) or 0
@@ -2803,7 +2808,7 @@ local function sp_side_sample()
         end
     end
 end
-local function sp_side_lines()
+sp_side_lines = function()
     local lines = { '-- Buff uptime / WS --' }
     local rows = {}
     for bid, secs in pairs(SP_SIDE.buffs) do
@@ -2838,7 +2843,7 @@ local function sp_side_lines()
         math.floor(SP_SIDE.elapsed / 60))
     return table.concat(lines, '\n')
 end
-local function sp_side_render()
+sp_side_render = function()
     if not sp_settings.side_panel then
         if SP_SIDE.box then SP_SIDE.box:visible(false) end
         return

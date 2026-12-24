@@ -77,7 +77,7 @@ GearInfo's cache, so the two never share files.
 
 Drag the panel anywhere — its position is saved when the addon unloads.
 
-## Side panel (v1.6.0)
+## Side panel (v1.6.0, fixed v1.6.1)
 
 `//stats panel on` opens a separate draggable window: buff uptime
 (sampled once a second, % of session since reset) and a per-weaponskill
