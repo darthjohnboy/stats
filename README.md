@@ -68,8 +68,8 @@ GearInfo's cache, so the two never share files.
 | `//stats skin` | Show the current skin |
 | `//stats skins` | List all available skins |
 | `//stats skin <name>` | Switch skins immediately (no reload needed) |
-| `//stats panel on\|off` | Toggle the side panel: buff icons + drawn uptime bars + weaponskill landed/crit/avg-damage breakdown, styled by the active skin (persists, draggable) |
-| `//stats panel reset` | Reset side-panel session data |
+| `//stats panel on\|off\|toggle` | Toggle the side panel: buff icons + drawn uptime bars + weaponskill landed/crit/avg-damage breakdown, styled by the active skin (persists, draggable) |
+| `//stats panel reset` (or `//stats reset`) | Reset side-panel session data |
 | `//stats debug` | Print the key multi-attack / haste / TP numbers to chat |
 | `//stats update` | Check GitHub for a newer version now and install it |
 | `//stats update auto on\|off` | Turn the daily auto-update check on or off |
