@@ -61,7 +61,7 @@
 
 _addon.name = 'stats'
 _addon.author = 'Bruno — engine: GearInfo (sebyg666)'
-_addon.version = '1.6.1'
+_addon.version = '1.6.2'
 _addon.commands = {'stats', 'sp'}
 
 local texts  = require('texts')
@@ -2691,7 +2691,7 @@ end
 -- capture nil globals (v1.6.0 sp_side_sample spam).
 local SP_SIDE = { buffs = {}, ws = {}, start = os.time(), last = 0,
                   elapsed = 0, box = nil }
-local sp_side_reset, sp_side_sample, sp_side_lines, sp_side_render
+local sp_side_reset, sp_side_sample, sp_side_lines, sp_side_render, sp_side_sync
 
 -- Prerender loop: signature check twice a second, text re-render once a
 -- second (so the Call Wyvern countdown ticks even when stats don't change).
@@ -2701,6 +2701,7 @@ windower.register_event('prerender', function()
     if not _gi then return end
     -- Keep the line primitives glued to the background while it is dragged.
     sp_sync_lines_to_bg()
+    if sp_side_sync then sp_side_sync() end
     local now = os.clock()
     if now - sp_last_check >= 0.5 then
         sp_last_check = now
@@ -2770,6 +2771,15 @@ windower.register_event('unload', function()
         end
         SP_SIDE.box:visible(false)
     end
+    if SP_SIDE.visuals then
+        for _, img in pairs(SP_SIDE.visuals) do
+            if type(img) == 'table' then
+                for _, e in pairs(img) do pcall(function() e:visible(false) end) end
+            else
+                pcall(function() img:visible(false) end)
+            end
+        end
+    end
     pcall(config.save, sp_settings)
     sp_show_panel(false)
     sp_destroy_visuals()
@@ -2780,13 +2790,121 @@ windower.register_event('unload', function()
 end)
 
 
--- Side panel (v1.6.0, scoping fixed v1.6.1): buff uptime + weaponskill breakdown.
--- Separate draggable window, off by default, //stats panel on|off.
+-- Side panel (v1.6.0; icons + skin + drawn bars v1.6.2):
+-- buff uptime + weaponskill breakdown. Separate draggable window,
+-- off by default, //stats panel on|off. The side panel follows the
+-- active main-panel skin: font, value size, padding, background
+-- color/alpha (or background picture), border, and palette colors
+-- for headers/labels/values/bars all come from the same SP_* skin
+-- state, so //stats skin <name> restyles both panels together.
+-- Buff rows draw the status icon (when found) and a real uptime
+-- bar (track + fill image prims) instead of the old '#' text bar.
+-- Icon lookup, first hit wins:
+--   1. stats/icons/status/<buff id>.png|.bmp  (drop your own pack in)
+--   2. ../XivParty/assets/buffIcons/<buff id>.png
+--   3. ../OmniWatch/icons/status/<buff id>.png|.bmp
+--   4. extracted from the game DATs via the optional icon_extractor
+--      library (buff_by_id) into stats/icons/status/<id>.bmp
+-- No icon / no images library: the row falls back to plain text
+-- with the '#' bar, exactly as v1.6.1 drew it.
 -- Buff uptime is sampled once a second from player.buffs (robust to
 -- missed gain/lose events); denominator is time since last reset.
--- WS rows come from category-3 action packets: landed vs miss message,
--- crit from the action effect flag (2 = critical hit). Packet-level:
--- a multi-hit WS is one landed/missed result, not per-hit accuracy.
+-- WS rows come from category-3 action packets: landed vs miss
+-- message, crit from the action effect flag (2 = critical hit).
+-- Packet-level: a multi-hit WS is one landed/missed result, not
+-- per-hit accuracy.
+local SP_SIDE_ICON = 14          -- icon edge, px
+local SP_SIDE_BAR_W = 60         -- uptime bar width, px
+local SP_SIDE_BAR_H = 6          -- uptime bar height, px
+local SP_SIDE_NAME_W = 92        -- buff-name column width, px
+SP_SIDE.icon_cache = {}          -- buff id -> path or false
+SP_SIDE.rows = {}                -- last rendered buff rows {bid,pct}
+SP_SIDE.visuals = {}             -- bg/border/icon/bar image prims
+SP_SIDE.skin_key = nil
+SP_SIDE.last_x, SP_SIDE.last_y = nil, nil
+
+-- 1x1 white BMP written at runtime: the tintable texture for the
+-- side-panel background, border, and bar track/fill. (Auto-update
+-- ships Lua only, so no PNG asset can be assumed present.)
+local function sp_side_white_tex()
+    local path = windower.addon_path .. 'icons/white.bmp'
+    if sp_file_exists(path) then return path end
+    pcall(os.execute, 'mkdir "' ..
+        (windower.addon_path .. 'icons'):gsub('/', '\\') .. '" 2>nul')
+    local f = io.open(path, 'wb')
+    if not f then return nil end
+    -- BITMAPFILEHEADER + BITMAPINFOHEADER + one white BGR pixel + pad
+    f:write('BM' .. string.char(58,0,0,0, 0,0,0,0, 54,0,0,0,
+        40,0,0,0, 1,0,0,0, 1,0,0,0, 1,0, 24,0, 0,0,0,0,
+        4,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0, 255,255,255,0))
+    f:close()
+    return sp_file_exists(path) and path or nil
+end
+
+local function sp_side_make_image(path, color, alpha)
+    if not images or not path then return nil end
+    local ok, img = pcall(images.new, {
+        pos = { x = 0, y = 0 },
+        size = { width = 1, height = 1 },
+        color = { alpha = alpha or 255,
+                  red = color and color[1] or 255,
+                  green = color and color[2] or 255,
+                  blue = color and color[3] or 255 },
+        texture = { path = path, fit = false },
+        draggable = false,
+        visible = false,
+    })
+    if not ok or not img then return nil end
+    return img
+end
+
+-- Optional DAT extraction, loaded once, failure = no extraction.
+local sp_side_extractor, sp_side_extractor_tried = nil, false
+local function sp_side_extract(bid)
+    if not sp_side_extractor_tried then
+        sp_side_extractor_tried = true
+        local ok, mod = pcall(require, 'icon_extractor')
+        if ok and type(mod) == 'table' and mod.buff_by_id then
+            sp_side_extractor = mod
+            if mod.ffxi_path and windower.ffxi_path then
+                pcall(mod.ffxi_path, windower.ffxi_path)
+            end
+        end
+    end
+    if not sp_side_extractor then return nil end
+    local dir = windower.addon_path .. 'icons/status/'
+    pcall(os.execute, 'mkdir "' .. dir:gsub('/', '\\') .. '" 2>nul')
+    local path = dir .. bid .. '.bmp'
+    local co = coroutine.create(function()
+        sp_side_extractor.buff_by_id(bid, path)
+    end)
+    local ok = coroutine.resume(co)
+    if ok and coroutine.status(co) == 'suspended' then
+        coroutine.resume(co)
+    end
+    return sp_file_exists(path) and path or nil
+end
+
+local function sp_side_icon_path(bid)
+    local cached = SP_SIDE.icon_cache[bid]
+    if cached ~= nil then return cached or nil end
+    local base = windower.addon_path
+    local candidates = {
+        base .. 'icons/status/' .. bid .. '.png',
+        base .. 'icons/status/' .. bid .. '.bmp',
+        base .. '../XivParty/assets/buffIcons/' .. bid .. '.png',
+        base .. '../OmniWatch/icons/status/' .. bid .. '.png',
+        base .. '../OmniWatch/icons/status/' .. bid .. '.bmp',
+    }
+    local found = nil
+    for _, path in ipairs(candidates) do
+        if sp_file_exists(path) then found = path break end
+    end
+    if not found then found = sp_side_extract(bid) end
+    SP_SIDE.icon_cache[bid] = found or false
+    return found
+end
+
 sp_side_reset = function()
     SP_SIDE.buffs, SP_SIDE.ws = {}, {}
     SP_SIDE.start, SP_SIDE.elapsed = os.time(), 0
@@ -2808,58 +2926,276 @@ sp_side_sample = function()
         end
     end
 end
-sp_side_lines = function()
-    local lines = { '-- Buff uptime / WS --' }
+
+-- Spaces needed to advance roughly `px` pixels in the side font.
+local function sp_side_spaces(px)
+    local w = sp_w_space_val
+    if not w or w <= 0 then w = (SP_VAL_SIZE or 9) * 0.6 end
+    return string.rep(' ', math.max(0, math.floor(px / w + 0.5)))
+end
+
+-- Sorted buff rows (top 12) + whether drawn visuals are possible.
+local function sp_side_buff_rows()
     local rows = {}
     for bid, secs in pairs(SP_SIDE.buffs) do
         local b = res and res.buffs and res.buffs[bid]
-        rows[#rows + 1] = { name = (b and b.en) or ('buff ' .. bid),
-                            pct = SP_SIDE.elapsed > 0
-                                  and secs * 100 / SP_SIDE.elapsed or 0 }
+        rows[#rows + 1] = { bid = bid,
+            name = (b and b.en) or ('buff ' .. bid),
+            pct = SP_SIDE.elapsed > 0
+                  and secs * 100 / SP_SIDE.elapsed or 0 }
     end
     table.sort(rows, function(a, b) return a.pct > b.pct end)
-    if #rows == 0 then lines[#lines + 1] = 'buffs: (none yet)' end
-    for i = 1, math.min(#rows, 12) do
-        local r = rows[i]
-        local filled = math.floor(r.pct / 10 + 0.5)
-        lines[#lines + 1] = string.format('%-16s %s%s %3.0f%%',
-            r.name:sub(1, 16), string.rep('#', filled),
-            string.rep('-', 10 - filled), r.pct)
+    while #rows > 12 do rows[#rows] = nil end
+    return rows
+end
+
+sp_side_lines = function(rows, drawn)
+    local hdr = SP_SECTION_COLOR or C_HDR
+    local lab = SP_LABEL_COLOR or C_WHITE
+    local val = SP_VALUE_COLOR or C_WHITE
+    local lines = { sp_cs(hdr) .. '-- Buff uptime / WS --' }
+    if #rows == 0 then
+        lines[#lines + 1] = sp_cs(lab) .. 'buffs: (none yet)'
     end
-    lines[#lines + 1] = '-- Weaponskills --'
+    for _, r in ipairs(rows) do
+        if drawn then
+            -- Icon + name columns, then a gap the drawn bar sits in,
+            -- then the percentage. Name is space-padded toward the
+            -- fixed name-column width (exact in monospace skins,
+            -- approximate in proportional ones).
+            local name = r.name:sub(1, 16)
+            local name_px = #name * (sp_w_val or 5)
+            lines[#lines + 1] = sp_side_spaces(SP_SIDE_ICON + 4)
+                .. sp_cs(lab) .. name
+                .. sp_side_spaces(SP_SIDE_NAME_W - name_px)
+                .. sp_side_spaces(SP_SIDE_BAR_W + 6)
+                .. sp_cs(val) .. string.format('%3.0f%%', r.pct)
+        else
+            local filled = math.floor(r.pct / 10 + 0.5)
+            lines[#lines + 1] = sp_cs(lab)
+                .. string.format('%-16s ', r.name:sub(1, 16))
+                .. sp_cs(r.pct >= 80 and C_GREEN
+                         or r.pct >= 50 and C_AMBER or C_RED)
+                .. string.rep('#', filled)
+                .. sp_cs(C_DIM) .. string.rep('-', 10 - filled)
+                .. sp_cs(val) .. string.format(' %3.0f%%', r.pct)
+        end
+    end
+    lines[#lines + 1] = sp_cs(hdr) .. '-- Weaponskills --'
     local wrows = {}
-    for name, w in pairs(SP_SIDE.ws) do wrows[#wrows + 1] = w end
+    for _, w in pairs(SP_SIDE.ws) do wrows[#wrows + 1] = w end
     table.sort(wrows, function(a, b) return a.n > b.n end)
-    if #wrows == 0 then lines[#lines + 1] = 'ws: (none yet)' end
+    if #wrows == 0 then
+        lines[#lines + 1] = sp_cs(lab) .. 'ws: (none yet)'
+    end
     for i = 1, math.min(#wrows, 10) do
         local w = wrows[i]
-        lines[#lines + 1] = string.format('%-16s n=%-3d land %3.0f%% crit %3.0f%% avg %d',
-            w.name:sub(1, 16), w.n,
-            w.n > 0 and w.landed * 100 / w.n or 0,
-            w.landed > 0 and w.crits * 100 / w.landed or 0,
-            w.landed > 0 and math.floor(w.dmg / w.landed) or 0)
+        lines[#lines + 1] = sp_cs(lab)
+            .. string.format('%-16s ', w.name:sub(1, 16))
+            .. sp_cs(val)
+            .. string.format('n=%-3d land %3.0f%% crit %3.0f%% avg %d',
+                w.n,
+                w.n > 0 and w.landed * 100 / w.n or 0,
+                w.landed > 0 and w.crits * 100 / w.landed or 0,
+                w.landed > 0 and math.floor(w.dmg / w.landed) or 0)
     end
-    lines[#lines + 1] = string.format('session %dm  //stats panel reset',
-        math.floor(SP_SIDE.elapsed / 60))
+    lines[#lines + 1] = sp_cs(C_DIM)
+        .. string.format('session %dm  //stats panel reset',
+            math.floor(SP_SIDE.elapsed / 60))
     return table.concat(lines, '\n')
 end
+
+-- (Re)build bg/border/icon/bar prims when the skin signature or the
+-- displayed buff set changes. Creation order = draw order among
+-- images: bg first, then border, bars, icons on top; all images
+-- render below the text, and the texts bg goes transparent so it
+-- cannot cover them.
+local function sp_side_rebuild(rows)
+    local v = SP_SIDE.visuals
+    for _, img in pairs(v) do
+        if type(img) == 'table' then
+            for _, e in pairs(img) do pcall(images.destroy, e) end
+        else
+            pcall(images.destroy, img)
+        end
+    end
+    SP_SIDE.visuals = {}
+    v = SP_SIDE.visuals
+    local white = sp_side_white_tex()
+    if not white then return false end
+    -- Background: skin picture if it exists, else tinted white.
+    local bg_path, bg_color, bg_alpha = white,
+        { SP_BG_R, SP_BG_G, SP_BG_B }, SP_BG_ALPHA
+    if SP_BG_IMAGE then
+        local abs = windower.addon_path .. SP_BG_IMAGE
+        if sp_file_exists(abs) then
+            bg_path, bg_color = abs, { 255, 255, 255 }
+            bg_alpha = SP_IMAGE_ALPHA or SP_BG_ALPHA
+        end
+    end
+    v.bg = sp_side_make_image(bg_path, bg_color, bg_alpha)
+    if not v.bg then return false end
+    if SP_BORDER_SIZE and SP_BORDER_SIZE > 0 and SP_BORDER_COLOR then
+        v.border = {}
+        for _, side in ipairs({ 'top', 'bottom', 'left', 'right' }) do
+            v.border[side] = sp_side_make_image(white, SP_BORDER_COLOR, 255)
+        end
+    end
+    v.icons, v.tracks, v.fills = {}, {}, {}
+    for i, r in ipairs(rows) do
+        local icon = sp_side_icon_path(r.bid)
+        if icon then
+            v.icons[i] = sp_side_make_image(icon, { 255, 255, 255 }, 255)
+        end
+        v.tracks[i] = sp_side_make_image(white, C_DIM, 90)
+        local fill_color = r.pct >= 80 and C_GREEN
+            or r.pct >= 50 and C_AMBER or C_RED
+        v.fills[i] = sp_side_make_image(white, fill_color, 255)
+    end
+    return true
+end
+
+-- Position bg/border/icons/bars under the text box. Called every
+-- prerender (cheap pos check) so visuals follow drags, and from
+-- sp_side_render after the text/size updates.
+sp_side_sync = function()
+    if not SP_SIDE.box or not sp_settings.side_panel then return end
+    local ok, bx, by = pcall(function() return SP_SIDE.box:pos() end)
+    if not ok or not bx or not by then return end
+    if bx == SP_SIDE.last_x and by == SP_SIDE.last_y
+       and not SP_SIDE.dirty_visuals then return end
+    SP_SIDE.last_x, SP_SIDE.last_y = bx, by
+    SP_SIDE.dirty_visuals = false
+    local v = SP_SIDE.visuals
+    local w, h = SP_SIDE.w_px or 0, SP_SIDE.h_px or 0
+    if v.bg then
+        pcall(function() v.bg:pos(bx, by) end)
+        pcall(function() v.bg:size(w, h) end)
+        pcall(function() v.bg:visible(true) end)
+    end
+    if v.border then
+        local bs = SP_BORDER_SIZE or 0
+        local e = v.border
+        local function edge(img, x, y, ew, eh)
+            if not img then return end
+            pcall(function() img:pos(x, y) end)
+            pcall(function() img:size(ew, eh) end)
+            pcall(function() img:visible(true) end)
+        end
+        edge(e.top, bx - bs, by - bs, w + 2 * bs, bs)
+        edge(e.bottom, bx - bs, by + h, w + 2 * bs, bs)
+        edge(e.left, bx - bs, by, bs, h)
+        edge(e.right, bx + w, by, bs, h)
+    end
+    local line_h = sp_h_val
+    if not line_h or line_h <= 0 then line_h = (SP_VAL_SIZE or 9) + 4 end
+    local icon_x = bx + SP_PAD
+    local bar_x = bx + SP_PAD + SP_SIDE_ICON + 4 + SP_SIDE_NAME_W
+    for i, r in ipairs(SP_SIDE.rows) do
+        -- Row 1 is the header; buff rows start at line 2.
+        local row_y = by + SP_PAD + i * line_h
+        local icon = v.icons and v.icons[i]
+        if icon then
+            pcall(function() icon:pos(icon_x, row_y) end)
+            pcall(function() icon:size(SP_SIDE_ICON, SP_SIDE_ICON) end)
+            pcall(function() icon:visible(true) end)
+        end
+        local bar_y = row_y + math.max(0, (line_h - SP_SIDE_BAR_H) / 2)
+        local track = v.tracks and v.tracks[i]
+        if track then
+            pcall(function() track:pos(bar_x, bar_y) end)
+            pcall(function() track:size(SP_SIDE_BAR_W, SP_SIDE_BAR_H) end)
+            pcall(function() track:visible(true) end)
+        end
+        local fill = v.fills and v.fills[i]
+        if fill then
+            local fw = math.max(0, math.min(SP_SIDE_BAR_W,
+                SP_SIDE_BAR_W * r.pct / 100))
+            pcall(function() fill:pos(bar_x, bar_y) end)
+            pcall(function() fill:size(fw, SP_SIDE_BAR_H) end)
+            pcall(function() fill:visible(fw > 0) end)
+        end
+    end
+end
+
 sp_side_render = function()
     if not sp_settings.side_panel then
         if SP_SIDE.box then SP_SIDE.box:visible(false) end
+        for _, img in pairs(SP_SIDE.visuals) do
+            if type(img) == 'table' then
+                for _, e in pairs(img) do
+                    pcall(function() e:visible(false) end)
+                end
+            else
+                pcall(function() img:visible(false) end)
+            end
+        end
+        SP_SIDE.last_x, SP_SIDE.last_y = nil, nil
         return
     end
     if not SP_SIDE.box then
         SP_SIDE.box = texts.new('', {
             pos = sp_settings.side_pos,
-            text = { font = 'Consolas', size = 9, alpha = 255,
+            text = { font = SP_FONT, size = SP_VAL_SIZE, alpha = 255,
                      red = 255, green = 255, blue = 255 },
-            bg = { alpha = 170, red = 0, green = 0, blue = 0, visible = true },
+            bg = { alpha = SP_BG_ALPHA, red = SP_BG_R,
+                   green = SP_BG_G, blue = SP_BG_B, visible = true },
             flags = { draggable = true, bold = false },
-            padding = 5,
+            padding = SP_PAD,
         })
     end
-    SP_SIDE.box:text(sp_side_lines())
+    local rows = sp_side_buff_rows()
+    SP_SIDE.rows = rows
+    -- Skin signature + displayed buff ids decide a visual rebuild.
+    local ids = {}
+    for _, r in ipairs(rows) do ids[#ids + 1] = r.bid .. ':' ..
+        (r.pct >= 80 and 2 or r.pct >= 50 and 1 or 0) end
+    local key = table.concat({ SP_FONT, SP_VAL_SIZE, SP_PAD,
+        SP_BG_R, SP_BG_G, SP_BG_B, SP_BG_ALPHA,
+        tostring(SP_BG_IMAGE), tostring(SP_BORDER_SIZE),
+        table.concat(ids, ',') }, '|')
+    local drawn = images ~= nil
+    if drawn and key ~= SP_SIDE.skin_key then
+        SP_SIDE.skin_key = key
+        drawn = sp_side_rebuild(rows)
+        if not drawn then SP_SIDE.skin_key = nil end
+    elseif drawn and not SP_SIDE.visuals.bg then
+        drawn = false
+    end
+    SP_SIDE.drawn = drawn
+    -- Follow the active skin on the text box itself.
+    pcall(function() SP_SIDE.box:font(SP_FONT) end)
+    pcall(function() SP_SIDE.box:size(SP_VAL_SIZE) end)
+    pcall(function() SP_SIDE.box:padding(SP_PAD) end)
+    pcall(function() SP_SIDE.box:bg_color(SP_BG_R, SP_BG_G, SP_BG_B) end)
+    -- Drawn mode: the bg prim IS the background; a solid texts bg
+    -- would cover icons/bars (images render below text).
+    pcall(function()
+        SP_SIDE.box:bg_alpha(drawn and 0 or SP_BG_ALPHA)
+    end)
+    SP_SIDE.box:text(sp_side_lines(rows, drawn))
     SP_SIDE.box:visible(true)
+    -- Panel pixel size for the bg/border prims.
+    local w, h = 0, 0
+    pcall(function()
+        local ew, eh = SP_SIDE.box:extents()
+        if ew and ew > 0 then w = ew end
+        if eh and eh > 0 then h = eh end
+    end)
+    if w <= 0 then
+        w = SP_PAD * 2 + SP_SIDE_ICON + 4 + SP_SIDE_NAME_W
+            + SP_SIDE_BAR_W + 50
+    end
+    if h <= 0 then
+        local line_h = sp_h_val
+        if not line_h or line_h <= 0 then
+            line_h = (SP_VAL_SIZE or 9) + 4
+        end
+        h = SP_PAD * 2 + line_h * (#rows + 13)
+    end
+    SP_SIDE.w_px, SP_SIDE.h_px = w, h
+    SP_SIDE.dirty_visuals = true
+    sp_side_sync()
 end
 windower.register_event('action', function(act)
     if not act or act.category ~= 3 or not act.targets then return end

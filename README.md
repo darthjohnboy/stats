@@ -68,7 +68,7 @@ GearInfo's cache, so the two never share files.
 | `//stats skin` | Show the current skin |
 | `//stats skins` | List all available skins |
 | `//stats skin <name>` | Switch skins immediately (no reload needed) |
-| `//stats panel on\|off` | Toggle the side panel: buff uptime bars + weaponskill landed/crit/avg-damage breakdown (persists, draggable) |
+| `//stats panel on\|off` | Toggle the side panel: buff icons + drawn uptime bars + weaponskill landed/crit/avg-damage breakdown, styled by the active skin (persists, draggable) |
 | `//stats panel reset` | Reset side-panel session data |
 | `//stats debug` | Print the key multi-attack / haste / TP numbers to chat |
 | `//stats update` | Check GitHub for a newer version now and install it |
@@ -77,7 +77,7 @@ GearInfo's cache, so the two never share files.
 
 Drag the panel anywhere — its position is saved when the addon unloads.
 
-## Side panel (v1.6.0, fixed v1.6.1)
+## Side panel (v1.6.0, icons/skin/bars v1.6.2)
 
 `//stats panel on` opens a separate draggable window: buff uptime
 (sampled once a second, % of session since reset) and a per-weaponskill
@@ -85,6 +85,17 @@ breakdown (count, landed %, crit % of landed, average damage) from
 category-3 action packets. A multi-hit WS counts as one landed/missed
 result, not per-hit accuracy. Off by default; `//stats panel reset`
 clears the session.
+
+The side panel follows the active skin (`//stats skin <name>`
+restyles both panels: font, size, padding, background/border,
+palette). Buff rows show the status icon and a drawn uptime bar
+(green >= 80%, amber >= 50%, red below). Icons are looked up in
+`icons/status/<buff id>.png|.bmp` inside the stats folder first
+(drop your own pack there), then XivParty's
+`assets/buffIcons/<id>.png`, then OmniWatch's `icons/status/`
+cache, then extracted from the game DATs if the optional
+`icon_extractor` library is present. With no icon or no Windower
+images library, rows fall back to plain text with a `#` bar.
 
 ## Auto-update (v1.5.6)
 
