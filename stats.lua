@@ -61,7 +61,7 @@
 
 _addon.name = 'stats'
 _addon.author = 'Bruno — engine: GearInfo (sebyg666)'
-_addon.version = '1.6.3'
+_addon.version = '1.6.4'
 _addon.commands = {'stats', 'sp'}
 
 local texts  = require('texts')
@@ -2950,24 +2950,57 @@ end
 -- prims), never by space padding: in a proportional skin font the
 -- space advance does not match the measured estimate, which left
 -- the bar column and % drifting far right of the names (v1.6.2).
+-- The scratch prim is PERSISTENT and its font/size are only re-set
+-- when they change: a throwaway prim created, re-fonted, and read
+-- in the same breath reports extents ~30% small (the font/size
+-- change has not applied yet — same trap sp_true_hdr_metrics
+-- documents), which put the bar column on top of long buff names
+-- like Counterstance / Perfect Counter (v1.6.3). A measurement
+-- taken right after a font/size change is therefore never cached,
+-- so the next render re-measures with the metrics settled.
+-- Buff-name widths do not rely on this at all — sp_side_render
+-- measures the actual row text prims (see there).
 local function sp_side_text_w(str)
     local key = SP_FONT .. '|' .. SP_VAL_SIZE .. '|' .. str
     local cached = SP_SIDE.text_w_cache[key]
     if cached then return cached end
-    local w = #str * (sp_w_val or 5) * 0.8
+    local w = #str * (SP_VAL_SIZE or 9) * 0.95
+    local settled = SP_SIDE.measure_font == SP_FONT
+        and SP_SIDE.measure_size == SP_VAL_SIZE
     pcall(function()
-        local tmp = 'stats_side_measure_tmp'
-        windower.text.create(tmp)
-        windower.text.set_font(tmp, SP_FONT)
-        windower.text.set_font_size(tmp, SP_VAL_SIZE)
-        windower.text.set_text(tmp, str)
-        windower.text.set_visibility(tmp, false)
-        local ew = windower.text.get_extents(tmp)
-        windower.text.delete(tmp)
-        if ew and ew > 0 then w = ew end
+        if not SP_SIDE.measure_prim then
+            SP_SIDE.measure_prim = 'stats_side_measure_tmp'
+            windower.text.create(SP_SIDE.measure_prim)
+            windower.text.set_visibility(SP_SIDE.measure_prim, false)
+        end
+        if not settled then
+            windower.text.set_font(SP_SIDE.measure_prim, SP_FONT)
+            windower.text.set_font_size(SP_SIDE.measure_prim,
+                                        SP_VAL_SIZE)
+            SP_SIDE.measure_font, SP_SIDE.measure_size =
+                SP_FONT, SP_VAL_SIZE
+        end
+        windower.text.set_text(SP_SIDE.measure_prim, str)
+        local ew = windower.text.get_extents(SP_SIDE.measure_prim)
+        if ew and ew > 0 then w = math.max(w, ew) end
     end)
-    SP_SIDE.text_w_cache[key] = w
+    if settled then SP_SIDE.text_w_cache[key] = w end
     return w
+end
+
+-- Analytic floor for a buff-name width, px: characters x a
+-- per-character advance in units of the font size. Rendered
+-- advances run ~0.9x the nominal size for the proportional skin
+-- fonts (Times New Roman at 8.5: 'Perfect Counter' renders
+-- ~116px, 0.91x size per char) and less for the monospace ones,
+-- so the floor only ever widens the column past a stale/small
+-- measurement — it never lets the bar overlap the name.
+local function sp_side_name_floor(str)
+    local f = (SP_FONT or ''):lower()
+    local per = 0.95
+    if f:find('consolas', 1, true) then per = 0.78
+    elseif f:find('courier', 1, true) then per = 0.85 end
+    return #str * (SP_VAL_SIZE or 9) * per
 end
 
 -- Sorted buff rows (top 12) + whether drawn visuals are possible.
@@ -3217,14 +3250,8 @@ sp_side_render = function()
     end
     local rows = sp_side_buff_rows()
     SP_SIDE.rows = rows
-    -- Name column = widest displayed name (measured), so the bar
-    -- column sits tight after the names, not at a fixed guess.
-    local name_w = 48
-    for _, r in ipairs(rows) do
-        name_w = math.max(name_w,
-            sp_side_text_w(r.name:sub(1, 16)))
-    end
-    SP_SIDE.name_w = math.min(name_w, 110)
+    -- Name column width is computed below, after the row text
+    -- prims exist, from their own extents (v1.6.4).
     -- Skin signature + displayed buff ids decide a visual rebuild.
     local ids = {}
     for _, r in ipairs(rows) do ids[#ids + 1] = r.bid .. ':' ..
@@ -3263,6 +3290,31 @@ sp_side_render = function()
                 end)
             end
         end
+        -- Name column = widest displayed name, measured on the
+        -- actual row text prims (their extents are the rendered
+        -- widths by construction), with an analytic floor so a
+        -- stale first-frame extents read can never put the bar
+        -- on top of a long name (v1.6.3: a throwaway measurement
+        -- prim under-read ~30% and the 110px cap clipped the
+        -- rest). Recomputed every render, so it converges as
+        -- soon as the prims' metrics settle; cap raised past
+        -- the widest 16-char name at the largest skin size.
+        local name_w = 48
+        for i, r in ipairs(rows) do
+            local disp = r.name:sub(1, 16)
+            local w = sp_side_name_floor(disp)
+            local rt = SP_SIDE.row_texts[i]
+            if rt then
+                pcall(function()
+                    local ew = rt.name:extents()
+                    if ew and ew > 0 then
+                        w = math.max(w, ew + 2)
+                    end
+                end)
+            end
+            name_w = math.max(name_w, w)
+        end
+        SP_SIDE.name_w = math.min(math.ceil(name_w), 150)
     end
     -- Panel pixel size for the bg/border prims.
     local w, h = 0, 0

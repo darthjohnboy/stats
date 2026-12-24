@@ -1,4 +1,4 @@
-version 1.6.3
+version 1.6.4
 stats.lua stats.lua
 updater.lua updater.lua
 gearinfo/_loader.lua gearinfo/_loader.lua

@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.6.4
+- Side panel buff-name column no longer overlaps long names (Counterstance, Perfect Counter, Corsair's Roll, Emporox's Gift): the column is now measured from the actual row text prims' extents every render, with a font-aware analytic floor, and the width cap is raised from 110px to 150px. The old throwaway measurement prim under-read rendered widths by ~30% (font/size not yet applied when read) and cached the bad value.
+
 ## 1.6.3
 - Side panel columns realigned: buff name and % are pixel-positioned text prims, name column sized to the widest displayed buff, bar tight after the names and % immediately after the bar, panel width fitted to the columns. Fixes the bar/% columns drifting far right in proportional skin fonts (space-padding estimate).
 
