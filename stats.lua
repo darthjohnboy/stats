@@ -61,7 +61,7 @@
 
 _addon.name = 'stats'
 _addon.author = 'Bruno — engine: GearInfo (sebyg666)'
-_addon.version = '1.6.4'
+_addon.version = '1.7.0'
 _addon.commands = {'stats', 'sp'}
 
 local texts  = require('texts')
@@ -2690,7 +2690,9 @@ end
 -- call them, so forward-declare the locals here; otherwise the handlers
 -- capture nil globals (v1.6.0 sp_side_sample spam).
 local SP_SIDE = { buffs = {}, ws = {}, start = os.time(), last = 0,
-                  elapsed = 0, box = nil }
+                  elapsed = 0, box = nil,
+                  dmg = { melee = 0, ws = 0, hits = 0, swings = 0,
+                          combat = 0, last_dmg = 0 } }
 local sp_side_reset, sp_side_sample, sp_side_lines, sp_side_render, sp_side_sync
 
 -- Prerender loop: signature check twice a second, text re-render once a
@@ -2919,6 +2921,8 @@ end
 sp_side_reset = function()
     SP_SIDE.buffs, SP_SIDE.ws = {}, {}
     SP_SIDE.start, SP_SIDE.elapsed = os.time(), 0
+    SP_SIDE.dmg = { melee = 0, ws = 0, hits = 0, swings = 0,
+                    combat = 0, last_dmg = 0 }
 end
 sp_side_sample = function()
     local now = os.time()
@@ -2928,6 +2932,12 @@ sp_side_sample = function()
     if dt <= 0 then return end
     SP_SIDE.elapsed = SP_SIDE.elapsed + dt
     local me = windower.ffxi.get_player()
+    -- Combat time: engaged, or damage dealt in the last 3 seconds
+    -- (covers WS-from-idle and status flicker between targets).
+    if me and (me.status == 1
+               or now - (SP_SIDE.dmg.last_dmg or 0) <= 3) then
+        SP_SIDE.dmg.combat = SP_SIDE.dmg.combat + dt
+    end
     if not me or not me.buffs then return end
     local seen = {}
     for _, bid in pairs(me.buffs) do
@@ -3018,6 +3028,68 @@ local function sp_side_buff_rows()
     return rows
 end
 
+-- Actual vs projected DPS (v1.7.0). Actual: own melee + WS damage
+-- over combat time. Projected is an ESTIMATE from current stats:
+-- observed average melee hit and WS damage, expected multi-attack
+-- hits per swing, hit rate, weapon delay with haste/Dual Wield
+-- (80% delay-reduction cap), and TP/swing cycle time. It assumes
+-- you stay engaged on target and WS at 1000 TP, so real fights
+-- (movement, target swaps, holding TP) run under it.
+local function sp_side_dps()
+    local d = SP_SIDE.dmg
+    local actual = nil
+    if d.combat >= 5 and (d.melee + d.ws) > 0 then
+        actual = (d.melee + d.ws) / d.combat
+    end
+    local proj, proj_note = nil, nil
+    if S and d.hits >= 10 then
+        local ok, wd = pcall(determine_Weapon_Delay)
+        local delay = ok and wd and tonumber(wd.melee_delay) or 0
+        local haste = math.min(sp_n(S['total haste']), 80) / 100
+        local dw = 0
+        if ok and wd and wd.sub then
+            dw = math.min(sp_n(S['dual wield']) + sp_n(S['dw trait']), 80) / 100
+        end
+        local factor = math.max(0.2, (1 - dw) * (1 - haste))
+        local interval = delay > 0 and delay / 60 * factor or 0
+        if interval > 0 then
+            local da = math.min(sp_n(S['double attack']), 100) / 100
+            local ta = math.min(sp_n(S['triple attack']), 100) / 100
+            local qa = math.min(sp_n(S['quadruple attack']), 100) / 100
+            -- Expected attempts per swing, QA > TA > DA priority.
+            local attempts = 1 + qa * 3 + (1 - qa) * ta * 2
+                             + (1 - qa) * (1 - ta) * da
+            local hands = 1
+            if wd and wd.sub then hands = 2 end
+            if player and player.equipment and player.equipment.main
+               and player.equipment.main.skill == 'Hand-to-Hand' then
+                hands = 2
+            end
+            attempts = attempts * hands
+            local hit_rate = d.swings > 0
+                and math.min(d.hits / d.swings, 1) or 0.95
+            local landed = attempts * hit_rate
+            local avg_hit = d.melee / d.hits
+            proj = avg_hit * landed / interval
+            local ws_dmg, ws_landed = 0, 0
+            for _, w in pairs(SP_SIDE.ws) do
+                ws_dmg = ws_dmg + w.dmg
+                ws_landed = ws_landed + w.landed
+            end
+            local hits_ws = sp_n(S['hits to ws'])
+            if ws_landed > 0 and hits_ws > 0 and landed > 0 then
+                local cycle = hits_ws / landed * interval
+                if cycle > 0 then
+                    proj = proj + (ws_dmg / ws_landed) / cycle
+                end
+            else
+                proj_note = 'melee only, no WS yet'
+            end
+        end
+    end
+    return actual, proj, proj_note
+end
+
 sp_side_lines = function(rows, drawn)
     local hdr = SP_SECTION_COLOR or C_HDR
     local lab = SP_LABEL_COLOR or C_WHITE
@@ -3060,6 +3132,37 @@ sp_side_lines = function(rows, drawn)
                 w.n > 0 and w.landed * 100 / w.n or 0,
                 w.landed > 0 and w.crits * 100 / w.landed or 0,
                 w.landed > 0 and math.floor(w.dmg / w.landed) or 0)
+    end
+    lines[#lines + 1] = sp_cs(hdr) .. '-- DPS --'
+    local actual, proj, proj_note = sp_side_dps()
+    if actual and proj then
+        lines[#lines + 1] = sp_cs(lab) .. 'actual   '
+            .. sp_cs(val) .. string.format('%d', math.floor(actual + 0.5))
+            .. sp_cs(lab) .. '  proj~ '
+            .. sp_cs(val) .. string.format('%d', math.floor(proj + 0.5))
+            .. sp_cs(proj > 0 and actual >= proj * 0.9 and C_GREEN
+                     or C_AMBER)
+            .. string.format('  %d%% of proj',
+                proj > 0 and math.floor(actual * 100 / proj + 0.5) or 0)
+    elseif actual then
+        lines[#lines + 1] = sp_cs(lab) .. 'actual   '
+            .. sp_cs(val) .. string.format('%d', math.floor(actual + 0.5))
+            .. sp_cs(C_DIM) .. '  proj~ (need 10+ melee hits)'
+    elseif proj then
+        lines[#lines + 1] = sp_cs(lab) .. 'actual   '
+            .. sp_cs(C_DIM) .. '(collecting)  '
+            .. sp_cs(lab) .. 'proj~ '
+            .. sp_cs(val) .. string.format('%d', math.floor(proj + 0.5))
+    else
+        lines[#lines + 1] = sp_cs(lab)
+            .. 'actual/proj~: (fight something first)'
+    end
+    if proj_note then
+        lines[#lines + 1] = sp_cs(C_DIM) .. 'proj~ = estimate, '
+            .. proj_note
+    elseif proj then
+        lines[#lines + 1] = sp_cs(C_DIM)
+            .. 'proj~ = estimate, assumes full uptime'
     end
     lines[#lines + 1] = sp_cs(C_DIM)
         .. string.format('session %dm  //stats panel reset',
@@ -3348,9 +3451,25 @@ sp_side_render = function()
     sp_side_sync()
 end
 windower.register_event('action', function(act)
-    if not act or act.category ~= 3 or not act.targets then return end
+    if not act or not act.targets then return end
+    if act.category ~= 1 and act.category ~= 3 then return end
     local me = windower.ffxi.get_player()
     if not me or act.actor_id ~= me.id then return end
+    if act.category == 1 then
+        -- Own melee swings: each action entry is one attempt
+        -- (multi-attack/kick included); param > 0 = landed hit.
+        for _, t in ipairs(act.targets) do
+            for _, a in ipairs(t.actions or {}) do
+                SP_SIDE.dmg.swings = SP_SIDE.dmg.swings + 1
+                if (a.param or 0) > 0 then
+                    SP_SIDE.dmg.hits = SP_SIDE.dmg.hits + 1
+                    SP_SIDE.dmg.melee = SP_SIDE.dmg.melee + a.param
+                    SP_SIDE.dmg.last_dmg = os.time()
+                end
+            end
+        end
+        return
+    end
     local ws = res and res.weapon_skills and res.weapon_skills[act.param]
     local name = (ws and ws.en) or ('WS ' .. tostring(act.param))
     local w = SP_SIDE.ws[name]
@@ -3366,6 +3485,8 @@ windower.register_event('action', function(act)
             if not miss and (a.param or 0) > 0 then
                 w.landed = w.landed + 1
                 w.dmg = w.dmg + a.param
+                SP_SIDE.dmg.ws = SP_SIDE.dmg.ws + a.param
+                SP_SIDE.dmg.last_dmg = os.time()
                 if a.effect == 2 then w.crits = w.crits + 1 end
             end
         end

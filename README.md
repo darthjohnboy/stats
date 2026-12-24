@@ -45,12 +45,9 @@ short on jobs that don't use a stat (e.g. no ranged row on a mage).
    (next to the other addon folders — keep the `gearinfo\` subfolder inside it).
 2. In game: `//lua load stats`
 3. **Unload GearInfo while stats runs** (`//lua unload GearInfo`).
-   Both addons draw a stats panel and run the same packet handlers; running
-   both defeats the point of a lightweight replacement.
+   Running both at once just draws two panels.
 
-No extra downloads. The item cache this addon
-builds is saved as `data\<character>_stats_cache.lua`, separate from
-GearInfo's cache, so the two never share files.
+No extra downloads.
 
 ## Commands
 
@@ -68,7 +65,7 @@ GearInfo's cache, so the two never share files.
 | `//stats skin` | Show the current skin |
 | `//stats skins` | List all available skins |
 | `//stats skin <name>` | Switch skins immediately (no reload needed) |
-| `//stats panel on\|off\|toggle` | Toggle the side panel: buff icons + drawn uptime bars + weaponskill landed/crit/avg-damage breakdown, styled by the active skin (persists, draggable) |
+| `//stats panel on\|off\|toggle` | Toggle the side panel: buff uptime, weaponskill breakdown, actual vs projected DPS (persists, draggable) |
 | `//stats panel reset` (or `//stats reset`) | Reset side-panel session data |
 | `//stats debug` | Print the key multi-attack / haste / TP numbers to chat |
 | `//stats update` | Check GitHub for a newer version now and install it |
@@ -77,50 +74,40 @@ GearInfo's cache, so the two never share files.
 
 Drag the panel anywhere — its position is saved when the addon unloads.
 
-## Side panel (v1.6.0, icons/skin/bars v1.6.2, aligned columns v1.6.3, name-column fix v1.6.4)
+## Side panel
 
-`//stats panel on` opens a separate draggable window: buff uptime
-(sampled once a second, % of session since reset) and a per-weaponskill
-breakdown (count, landed %, crit % of landed, average damage) from
-category-3 action packets. A multi-hit WS counts as one landed/missed
-result, not per-hit accuracy. Off by default; `//stats panel reset`
-clears the session.
+`//stats panel on` opens a separate draggable window with:
 
-The side panel follows the active skin (`//stats skin <name>`
-restyles both panels: font, size, padding, background/border,
-palette). Buff rows show the status icon and a drawn uptime bar
-(green >= 80%, amber >= 50%, red below). Icons are looked up in
-`icons/status/<buff id>.png|.bmp` inside the stats folder first
-(drop your own pack there), then XivParty's
-`assets/buffIcons/<id>.png`, then OmniWatch's `icons/status/`
-cache, then extracted from the game DATs if the optional
-`icon_extractor` library is present. With no icon or no Windower
-images library, rows fall back to plain text with a `#` bar.
+- **Buff uptime** — icon, bar, and % of the session each buff was up.
+  Green is 80%+, amber 50%+, red below.
+- **Weaponskills** — per WS: count, landed %, crit %, average damage.
+  A multi-hit WS counts as one landed/missed result.
+- **DPS** — your actual melee + weaponskill DPS over combat time,
+  next to a projected estimate (`proj~`) from your current stats:
+  TP per swing, weapon delay, haste, multi-attack, and your average
+  melee hit / weaponskill damage so far. The projection assumes you
+  stay on target and weaponskill at 1000 TP, so movement, target
+  swaps, and holding TP put actual under it — the % shows how close
+  you are running. Melee-only until your first weaponskill lands.
 
-## Auto-update (v1.5.6)
+Off by default. `//stats panel reset` clears the session.
+The side panel follows the active skin, so `//stats skin <name>`
+restyles both panels together. Buff icons are picked up automatically
+if you have XivParty or OmniWatch installed; without icons the rows
+show a plain text bar.
+
+## Auto-update
 
 stats updates itself from GitHub
-([darthjohnboy/stats](https://github.com/darthjohnboy/stats)). Once a
-day, about 15 seconds after load, it checks the `update.txt` manifest
-in the repo; if a newer version is listed, every file in the manifest
-is downloaded, syntax-checked, and only then moved into place, and the
-addon reloads itself. The previous copy of each replaced file is kept
-next to it as `<file>.bak`, so a bad update can be rolled back by
-renaming the `.bak` files back. Only Lua files are auto-updated.
+([darthjohnboy/stats](https://github.com/darthjohnboy/stats)) — once a
+day it checks for a newer version and installs it, keeping a backup
+of the files it replaces.
 
-- `//stats update` — check now (also reports when already up to date).
+- `//stats update` — check now.
 - `//stats update auto off` — stop the daily check
-  (`//stats update auto on` re-enables it). The setting lives in
-  `data/update_state.txt` and is shared between multibox clients; the
-  first client to check claims the day, and a lock file stops two
-  clients downloading over each other.
+  (`//stats update auto on` re-enables it).
 
-Release checklist (maintainer): bump `_addon.version` in `stats.lua`
-**and** the `version` line in `update.txt` together, list every file
-that should ship in `update.txt`, then push — clients only see the
-update when the manifest version is newer than theirs.
-
-## Skins (v1.5.4)
+## Skins
 
 A skin controls how the panel looks — essentially every visual aspect
 is a skin field, all of them optional: header/value sizes,
@@ -154,28 +141,6 @@ A skin can set `layout = 'grid'` (one flat grid) or
 gets the flat grid. Switch looks with `//stats skin xiv` /
 `//stats skin ffxi` / `//stats skin ff1` / `//stats skin default`.
 
-v1.5.3: the panel is sized from the measured rendered lines, so the
-text always fits inside the border on every skin (the old width came
-from a stale character-width proxy and ran narrow on the window
-skins). The xiv and ff1 skins condense their columns (`cell_w = 11`)
-and the window skins center the whole grid block under the
-title/headers (`center_grid = true`); the `default` skin keeps its
-exact v1.5.2 layout. Fast Cast moved from Multi-Attack to Magic, and
-Weapon Skill Damage + movement speed now share one "Extras" section
-(`//stats hide extras`).
-
-v1.5.4: the window skins shrink further — all three use `cell_w = 9`,
-the tightest safe width ('Wyvern Lv' is the widest label at 9
-characters). Resistances labels drop the 'Res ' prefix in the
-sections layout (the header already says 'Resistances'), so no label
-exceeds 9 characters there; the flat grid layout keeps the prefix,
-since it has no headers to tell Resistances apart from Elements.
-
-`//stats skin <name>` re-reads the skin file from disk every time, so
-you can edit a skin and preview it at once with no `//lua r stats` —
-a malformed file keeps the previous version and prints a warning.
-`//stats skins` re-scans the folder, so a brand-new skin file shows up
-without a reload.
 
 To make your own, copy `skins/_template.lua.example` to
 `skins/<yourname>.lua` and edit the values — the template lists every
@@ -185,7 +150,7 @@ into `skins/backgrounds/` and set `background_image`). Any field you
 leave out falls back to the `default` skin's value, so a skin can
 override a single color.
 
-## Hiding sections (v1.5.3)
+## Hiding sections
 
 `//stats hide <section>` hides a stat category at once, no file editing
 and no reload — the panel re-renders immediately, and the choice is
@@ -204,98 +169,19 @@ command's list. `//stats hidden` labels which came from where, and
 skin file also hides that section, it stays hidden (and the message
 says so). Switching skins never loses the command's list.
 
-## How it works (and why it's light)
+## Good to know
 
-Stats are computed by a vendored copy of the GearInfo engine
-(`gearinfo/`: Statics, Gear_Processing, Calculator, Buff_Processing,
-Packet_parsing, Action_Processing), loaded as a library by
-`gearinfo/_loader.lua`. It reads your equipped gear, buffs, job traits,
-merits and job points and produces the panel's numbers.
-
-Recompute is **event-driven, not per-frame**: the addon watches a cheap
-signature (equipped item ids + buff ids + job + pet presence + JP spent)
-twice a second and only runs the expensive recompute when something
-actually changed; buff gain/loss, job change and zone change flag it
-immediately. The panel text itself re-renders once a second so the Call
-Wyvern countdown ticks.
-
-Extra stats the engine doesn't track (Weapon Skill Damage, Snapshot,
-Enmity, Quick Magic, Spell Interruption Rate, gear Regen/Refresh,
-"Cure potency II", elemental affinity glyphs, "Pet:"/"Wyvern:" pet stats)
-are read from item descriptions and decoded augments in `stats.lua`.
-Movement speed is the max across items, not a sum.
-
-## What's in the numbers
-
-- **Double/Triple/Quadruple Attack, Crit, Subtle Blow, Fast Cast:**
-  gear + buff + job trait + job-point gift. (Job traits: WAR DA, THF TA,
-  RDM Fast Cast, NIN/MNK/DNC Subtle Blow, SMN/PLD Refresh, WHM/RUN Regen.)
-- **Store TP:** gear + buff + job trait + merits (×2 per merit) + JP gift,
-  mirroring the sum inside the engine's TP-per-hit math.
-- **Magic Accuracy / Magic Attack Bonus:** gear + buff + half your base INT
-  (an approximation — magic skill isn't included, so it runs a
-  little under `/checkparam` on casters).
-- **Defense:** engine defense + Protect DEF (buff 40; tier estimated from
-  your own job/level: I/II +50, III +90, IV +140, V +220).
-- **Snapshot:** gear + buff + Flurry I (+15) / Flurry II (+30).
-- **"Pet Alive:" gear** (e.g. Sroda pieces) counts toward your own DA/TA/QA/
-  Crit/Subtle Blow only while a pet is actually out.
-- **Wyvern JA haste (DRG):** each Spirit Link transfers wyvern EXP —
-  (Empathy merits) levels per link, capped at 5 levels, +2% JA haste per
-  level (cap +10%). Without Empathy merits there is no bonus. The count is
-  bound to one wyvern and resets when you call a new one. Tracked by
-  watching your own Spirit Link job-ability uses. At max level (5) the DRG
-  also gets Double Attack +10% (the wyvern-max-level Gift effect) — added
-  to your DA row.
-- **JP gifts applied:** Double Attack Effect, Triple Attack Chance, Fast
-  Cast Effect, Subtle Blow Effect, Magic Evasion Bonus, Snapshot Effect,
-  Weapon Skill Damage. Other gifts are already covered by the engine's own
-  paths — applying the full gift set would double-count Accuracy/Attack.
-
-## Limitations
-
-- **No pet-buff tracking from packets.** The engine's 0x076 handler
-  only tracks party members. stats shows pet buffs only if they're
-  exposed on the pet mob object (`pet.buffs`); otherwise the Buffs line
-  is simply omitted. HP% and TP are reliable.
-- **No march/roll/geo potency snooping.** Song/roll/geo potencies use
-  GearInfo's static values, not per-cast packet snooping, so
-  a March with unusual potency may read slightly off.
-- **No food / Gain / Boost / Unity-JSE native-rank overlays**, no sim mode,
-  no DPS, no party/target panels — none of that is in this addon.
-- **Movement speed is gear only.** Buffs like Bolter's Roll,
-  Mazurka, and Quickening aren't included.
-- **Opaque "Path: X" augments** (Odyssey gear, some JSE pieces) can't be
-  decoded from the augment string, so those pieces may undercount.
-- **Wyvern Double Attack from job points is NOT included.** The
-  "+3% DA per wyvern level at 1200 JP" claim is unverified, so it isn't added.
-- **March haste uses GearInfo's static values** (Victory 126 / Advancing
-  107 / Honor 163, in /1024 units), not per-cast values.
-
-## Files
-
-```
-stats/
-  stats.lua          Main addon: display, glue, pet/wyvern logic, commands
-  updater.lua        GitHub auto-update module (shared)
-  update.txt         Auto-update manifest (version + file list)
-  README.md               This file
-  data/                   Item cache (created on first run)
-  gearinfo/
-    _loader.lua           Engine loader
-    Statics.lua           Engine globals / stat tables
-    Gear_Processing.lua   Gear stat parsing (incl. set bonuses, augments)
-    Calculator.lua        TP/hit, Dual Wield, haste, STP helpers
-    Buff_Processing.lua   Buff aggregation + haste pipeline
-    Packet_parsing.lua    Incoming-packet handlers (0x00A/061/062/063/0DD/076)
-    Action_Processing.lua Action handler (COR rolls, songs, spells)
-    res/                  Data tables (set bonuses, gifts, DW/MA gear,
-                          Unity gear, BLU spells, COR rolls, bard songs,
-                          geo spells)
-```
-
-Engine files are vendored from GearInfo and used here as the
-computation layer only.
+- Pet buffs only show when the game exposes them; pet HP% and TP
+  always show.
+- Song, roll, and geo potencies use standard values, so an unusual
+  potency may read slightly off.
+- Movement speed is gear only — Bolter's Roll, Mazurka, and
+  Quickening aren't included.
+- Some opaque augments can't be read, so those pieces may undercount.
+- Magic Accuracy / Magic Attack Bonus are approximations and run a
+  little under `/checkparam` on casters.
+- Projected DPS in the side panel is an estimate, not a simulator —
+  treat it as a target to chase, not a guarantee.
 
 ## Troubleshooting
 

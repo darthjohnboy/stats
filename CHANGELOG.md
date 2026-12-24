@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.7.0
+- Side panel DPS row: actual melee + weaponskill DPS over combat time vs a projected estimate from TP/swing, weapon delay, haste/Dual Wield, multi-attack, hit rate, and observed average melee hit / WS damage. Projection labeled as an estimate (assumes full uptime, WS at 1000 TP); melee-only until first WS lands. Reset clears DPS with the rest of the session.
+- README trimmed to user-facing info.
+
 ## 1.6.4
 - Side panel buff-name column no longer overlaps long names (Counterstance, Perfect Counter, Corsair's Roll, Emporox's Gift): the column is now measured from the actual row text prims' extents every render, with a font-aware analytic floor, and the width cap is raised from 110px to 150px. The old throwaway measurement prim under-read rendered widths by ~30% (font/size not yet applied when read) and cached the bad value.
 
