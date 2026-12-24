@@ -61,7 +61,7 @@
 
 _addon.name = 'stats'
 _addon.author = 'Bruno — engine: GearInfo (sebyg666)'
-_addon.version = '1.6.2'
+_addon.version = '1.6.3'
 _addon.commands = {'stats', 'sp'}
 
 local texts  = require('texts')
@@ -2771,6 +2771,12 @@ windower.register_event('unload', function()
         end
         SP_SIDE.box:visible(false)
     end
+    if SP_SIDE.row_texts then
+        for _, rt in pairs(SP_SIDE.row_texts) do
+            pcall(function() rt.name:visible(false) end)
+            pcall(function() rt.pct:visible(false) end)
+        end
+    end
     if SP_SIDE.visuals then
         for _, img in pairs(SP_SIDE.visuals) do
             if type(img) == 'table' then
@@ -2790,7 +2796,8 @@ windower.register_event('unload', function()
 end)
 
 
--- Side panel (v1.6.0; icons + skin + drawn bars v1.6.2):
+-- Side panel (v1.6.0; icons + skin + drawn bars v1.6.2;
+-- pixel-aligned columns v1.6.3):
 -- buff uptime + weaponskill breakdown. Separate draggable window,
 -- off by default, //stats panel on|off. The side panel follows the
 -- active main-panel skin: font, value size, padding, background
@@ -2816,10 +2823,14 @@ end)
 local SP_SIDE_ICON = 14          -- icon edge, px
 local SP_SIDE_BAR_W = 60         -- uptime bar width, px
 local SP_SIDE_BAR_H = 6          -- uptime bar height, px
-local SP_SIDE_NAME_W = 92        -- buff-name column width, px
+local SP_SIDE_NAME_W = 92        -- fallback buff-name column width, px
+local SP_SIDE_GAP = 6            -- name->bar and bar->% gap, px
 SP_SIDE.icon_cache = {}          -- buff id -> path or false
 SP_SIDE.rows = {}                -- last rendered buff rows {bid,pct}
 SP_SIDE.visuals = {}             -- bg/border/icon/bar image prims
+SP_SIDE.row_texts = {}           -- per-row name/% text objects (drawn mode)
+SP_SIDE.name_w = SP_SIDE_NAME_W  -- measured widest displayed buff name, px
+SP_SIDE.text_w_cache = {}        -- font|size|string -> measured width, px
 SP_SIDE.skin_key = nil
 SP_SIDE.last_x, SP_SIDE.last_y = nil, nil
 
@@ -2934,6 +2945,31 @@ local function sp_side_spaces(px)
     return string.rep(' ', math.max(0, math.floor(px / w + 0.5)))
 end
 
+-- Measured pixel width of a string in the side-panel font. The
+-- drawn columns are positioned in pixels (name/bar/% are separate
+-- prims), never by space padding: in a proportional skin font the
+-- space advance does not match the measured estimate, which left
+-- the bar column and % drifting far right of the names (v1.6.2).
+local function sp_side_text_w(str)
+    local key = SP_FONT .. '|' .. SP_VAL_SIZE .. '|' .. str
+    local cached = SP_SIDE.text_w_cache[key]
+    if cached then return cached end
+    local w = #str * (sp_w_val or 5) * 0.8
+    pcall(function()
+        local tmp = 'stats_side_measure_tmp'
+        windower.text.create(tmp)
+        windower.text.set_font(tmp, SP_FONT)
+        windower.text.set_font_size(tmp, SP_VAL_SIZE)
+        windower.text.set_text(tmp, str)
+        windower.text.set_visibility(tmp, false)
+        local ew = windower.text.get_extents(tmp)
+        windower.text.delete(tmp)
+        if ew and ew > 0 then w = ew end
+    end)
+    SP_SIDE.text_w_cache[key] = w
+    return w
+end
+
 -- Sorted buff rows (top 12) + whether drawn visuals are possible.
 local function sp_side_buff_rows()
     local rows = {}
@@ -2959,17 +2995,10 @@ sp_side_lines = function(rows, drawn)
     end
     for _, r in ipairs(rows) do
         if drawn then
-            -- Icon + name columns, then a gap the drawn bar sits in,
-            -- then the percentage. Name is space-padded toward the
-            -- fixed name-column width (exact in monospace skins,
-            -- approximate in proportional ones).
-            local name = r.name:sub(1, 16)
-            local name_px = #name * (sp_w_val or 5)
-            lines[#lines + 1] = sp_side_spaces(SP_SIDE_ICON + 4)
-                .. sp_cs(lab) .. name
-                .. sp_side_spaces(SP_SIDE_NAME_W - name_px)
-                .. sp_side_spaces(SP_SIDE_BAR_W + 6)
-                .. sp_cs(val) .. string.format('%3.0f%%', r.pct)
+            -- Blank placeholder line: icon, name, bar, and % are
+            -- pixel-positioned prims (see sp_side_sync), so no
+            -- space padding can drift the columns apart.
+            lines[#lines + 1] = ' '
         else
             local filled = math.floor(r.pct / 10 + 0.5)
             lines[#lines + 1] = sp_cs(lab)
@@ -3021,6 +3050,11 @@ local function sp_side_rebuild(rows)
     end
     SP_SIDE.visuals = {}
     v = SP_SIDE.visuals
+    for _, rt in pairs(SP_SIDE.row_texts) do
+        pcall(function() rt.name:destroy() end)
+        pcall(function() rt.pct:destroy() end)
+    end
+    SP_SIDE.row_texts = {}
     local white = sp_side_white_tex()
     if not white then return false end
     -- Background: skin picture if it exists, else tinted white.
@@ -3051,6 +3085,30 @@ local function sp_side_rebuild(rows)
         local fill_color = r.pct >= 80 and C_GREEN
             or r.pct >= 50 and C_AMBER or C_RED
         v.fills[i] = sp_side_make_image(white, fill_color, 255)
+    end
+    -- Name and % as their own text objects, positioned in pixels
+    -- by sp_side_sync tight against the bar column.
+    local lab = SP_LABEL_COLOR or C_WHITE
+    local val = SP_VALUE_COLOR or C_WHITE
+    local function row_text(str, color)
+        local ok, t = pcall(texts.new, str, {
+            pos = { x = 0, y = 0 },
+            text = { font = SP_FONT, size = SP_VAL_SIZE, alpha = 255,
+                     red = color[1], green = color[2], blue = color[3] },
+            bg = { alpha = 0, red = 0, green = 0, blue = 0,
+                   visible = false },
+            flags = { draggable = false, bold = false },
+            padding = 0,
+        })
+        if not ok or not t then return nil end
+        pcall(function() t:visible(false) end)
+        return t
+    end
+    for i, r in ipairs(rows) do
+        local name_t = row_text(r.name:sub(1, 16), lab)
+        local pct_t = row_text(string.format('%3.0f%%', r.pct), val)
+        if not name_t or not pct_t then return false end
+        SP_SIDE.row_texts[i] = { name = name_t, pct = pct_t }
     end
     return true
 end
@@ -3090,7 +3148,9 @@ sp_side_sync = function()
     local line_h = sp_h_val
     if not line_h or line_h <= 0 then line_h = (SP_VAL_SIZE or 9) + 4 end
     local icon_x = bx + SP_PAD
-    local bar_x = bx + SP_PAD + SP_SIDE_ICON + 4 + SP_SIDE_NAME_W
+    local name_x = icon_x + SP_SIDE_ICON + 4
+    local bar_x = name_x + SP_SIDE.name_w + SP_SIDE_GAP
+    local pct_x = bar_x + SP_SIDE_BAR_W + SP_SIDE_GAP
     for i, r in ipairs(SP_SIDE.rows) do
         -- Row 1 is the header; buff rows start at line 2.
         local row_y = by + SP_PAD + i * line_h
@@ -3107,6 +3167,13 @@ sp_side_sync = function()
             pcall(function() track:size(SP_SIDE_BAR_W, SP_SIDE_BAR_H) end)
             pcall(function() track:visible(true) end)
         end
+        local rt = SP_SIDE.row_texts[i]
+        if rt then
+            pcall(function() rt.name:pos(name_x, row_y) end)
+            pcall(function() rt.name:visible(true) end)
+            pcall(function() rt.pct:pos(pct_x, row_y) end)
+            pcall(function() rt.pct:visible(true) end)
+        end
         local fill = v.fills and v.fills[i]
         if fill then
             local fw = math.max(0, math.min(SP_SIDE_BAR_W,
@@ -3121,6 +3188,10 @@ end
 sp_side_render = function()
     if not sp_settings.side_panel then
         if SP_SIDE.box then SP_SIDE.box:visible(false) end
+        for _, rt in pairs(SP_SIDE.row_texts) do
+            pcall(function() rt.name:visible(false) end)
+            pcall(function() rt.pct:visible(false) end)
+        end
         for _, img in pairs(SP_SIDE.visuals) do
             if type(img) == 'table' then
                 for _, e in pairs(img) do
@@ -3146,6 +3217,14 @@ sp_side_render = function()
     end
     local rows = sp_side_buff_rows()
     SP_SIDE.rows = rows
+    -- Name column = widest displayed name (measured), so the bar
+    -- column sits tight after the names, not at a fixed guess.
+    local name_w = 48
+    for _, r in ipairs(rows) do
+        name_w = math.max(name_w,
+            sp_side_text_w(r.name:sub(1, 16)))
+    end
+    SP_SIDE.name_w = math.min(name_w, 110)
     -- Skin signature + displayed buff ids decide a visual rebuild.
     local ids = {}
     for _, r in ipairs(rows) do ids[#ids + 1] = r.bid .. ':' ..
@@ -3175,6 +3254,16 @@ sp_side_render = function()
     end)
     SP_SIDE.box:text(sp_side_lines(rows, drawn))
     SP_SIDE.box:visible(true)
+    if drawn then
+        for i, r in ipairs(rows) do
+            local rt = SP_SIDE.row_texts[i]
+            if rt then
+                pcall(function()
+                    rt.pct:text(string.format('%3.0f%%', r.pct))
+                end)
+            end
+        end
+    end
     -- Panel pixel size for the bg/border prims.
     local w, h = 0, 0
     pcall(function()
@@ -3182,8 +3271,17 @@ sp_side_render = function()
         if ew and ew > 0 then w = ew end
         if eh and eh > 0 then h = eh end
     end)
+    if drawn and #rows > 0 then
+        -- Fit the panel to the drawn columns: pad + icon + name +
+        -- gap + bar + gap + % + pad. Wider text lines (WS rows)
+        -- still win via the extents width above.
+        local buff_w = SP_PAD * 2 + SP_SIDE_ICON + 4
+            + SP_SIDE.name_w + SP_SIDE_GAP + SP_SIDE_BAR_W
+            + SP_SIDE_GAP + sp_side_text_w('100%')
+        if buff_w > w then w = buff_w end
+    end
     if w <= 0 then
-        w = SP_PAD * 2 + SP_SIDE_ICON + 4 + SP_SIDE_NAME_W
+        w = SP_PAD * 2 + SP_SIDE_ICON + 4 + SP_SIDE.name_w
             + SP_SIDE_BAR_W + 50
     end
     if h <= 0 then
