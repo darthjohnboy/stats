@@ -61,7 +61,7 @@
 
 _addon.name = 'stats'
 _addon.author = 'Bruno — engine: GearInfo (sebyg666)'
-_addon.version = '1.7.0'
+_addon.version = '1.7.1'
 _addon.commands = {'stats', 'sp'}
 
 local texts  = require('texts')
